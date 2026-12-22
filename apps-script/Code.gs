@@ -44,12 +44,38 @@ function doPost(e) {
   return handle(e);
 }
 
+// Actions that read-then-write shared state. createBill reads
+// NextBillNumber and writes it back incremented, and saveOrder checks
+// whether a table already has an open order before appending one -- two
+// devices doing either at the same moment could both read the same value
+// and produce duplicate bill numbers or two open orders for one table.
+// They (and the other writes, which find a row by index and then write to
+// it) run one at a time under the script lock. Reads don't need it.
+var LOCKED_ACTIONS = {
+  saveDish: true,
+  saveSettings: true,
+  createBill: true,
+  voidBill: true,
+  saveOrder: true,
+  cancelOrder: true,
+  finalizeOrder: true
+};
+var LOCK_WAIT_MS = 15000;
+
 function handle(e) {
   var params = e.parameter || {};
   var action = params.action;
   var result;
+  var lock = null;
   try {
     var staff = requireAuth(params);
+    if (LOCKED_ACTIONS[action]) {
+      lock = LockService.getScriptLock();
+      if (!lock.tryLock(LOCK_WAIT_MS)) {
+        lock = null;
+        throw new Error('The server is busy saving another change. Please try again.');
+      }
+    }
     switch (action) {
       case 'login':
         result = { name: staff.name, email: staff.email };
@@ -99,6 +125,14 @@ function handle(e) {
     return jsonOut({ ok: true, data: result });
   } catch (err) {
     return jsonOut({ ok: false, error: err.message });
+  } finally {
+    if (lock) {
+      // Commit pending sheet writes before letting the next request in, so
+      // it reads the updated NextBillNumber / Orders rows rather than a
+      // stale buffered view.
+      SpreadsheetApp.flush();
+      lock.releaseLock();
+    }
   }
 }
 
