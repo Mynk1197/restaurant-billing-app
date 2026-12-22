@@ -1,0 +1,14 @@
+{
+  "name": "quicktab-tests",
+  "private": true,
+  "description": "Workflow, sheet-cost and browser tests for QuickTab, run against an in-memory copy of the sheet",
+  "scripts": {
+    "test": "npm run test:backend && npm run test:e2e",
+    "test:backend": "node backend/workflow.test.js",
+    "test:e2e": "node e2e/run.js",
+    "perf": "node backend/perf.js"
+  },
+  "devDependencies": {
+    "playwright": "1.57.0"
+  }
+}

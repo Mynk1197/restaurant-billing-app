@@ -63,6 +63,22 @@ Firebase gives you a URL like `https://restaurant-billing.web.app`. Open it on a
 
 Remember to add that final URL to the OAuth client's Authorized JavaScript origins (step 3) and redeploy if it changed.
 
+## Tests
+
+`tests/` runs the real `apps-script/Code.gs` against an in-memory copy of the Sheet (`tests/backend/gas-mock.js` stands in for SpreadsheetApp, CacheService, LockService and the other Apps Script services), so nothing touches the real Sheet or needs a Google sign-in.
+
+```bash
+cd web && npm ci && cd ../tests && npm ci
+npm run test:backend   # every backend action, the way the app calls them
+npm run test:e2e       # the real app in Chrome at phone size, every staff workflow
+npm run perf           # sheet calls and cells read per action, on a 3,000-bill sheet
+npm test               # backend, then e2e
+```
+
+- **test:backend** checks sign-in, menu, billing and GST math, history, void, tables, reports and IST dates, and runs in under a second. To compare against an older backend, pass a path: `node backend/workflow.test.js path/to/Code.gs`.
+- **test:e2e** builds the app pointed at a local mock backend (`tests/backend/mock-server.js`, which adds 250 ms of latency per request), then drives it with Playwright. A stand-in replaces Google sign-in. It also simulates the backend returning Google's 403 page, to check that every screen recovers. Screenshots go to `tests/e2e/shots/`. It uses your installed Google Chrome; set `E2E_BROWSER=chromium` to use Playwright's own browser after `npx playwright install chromium`.
+- **perf** reports how much sheet work each action does. Every real request also pays ~2 s of fixed Apps Script overhead, so watch for an action whose cells-read figure grows with the number of bills.
+
 ## Notes
 
 - **WhatsApp sharing**: on a phone, "Share on WhatsApp" opens the native share sheet with the bill PDF attached — pick WhatsApp and it goes straight to the chat. On desktop browsers (or if file sharing isn't supported), it falls back to opening a WhatsApp chat with a text summary; use "Download PDF" to send the file separately in that case.
