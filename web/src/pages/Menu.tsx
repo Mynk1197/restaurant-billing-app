@@ -132,157 +132,183 @@ export default function Menu() {
     }
   }
 
+  const activeCount = dishes.filter((d) => d.Active === 'Y').length
+  const presentCategories = CATEGORY_OPTIONS.filter((c) => dishes.some((d) => d.Category === c))
+
   return (
     <div className="px-4 py-4">
-      {/* <main> is now its own scroll region, fully separate from TopBar, so
-          this only needs to clear its own top edge (top-0) -- no overlap
-          with TopBar to account for. */}
-      <div className="sticky top-0 z-10 -mx-4 mb-4 bg-slate-50 px-4 py-3">
-        <button
-          onClick={openNew}
-          disabled={loading || saving}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 py-2.5 text-sm font-bold text-white disabled:opacity-40"
-        >
-          <IconPlus className="h-4 w-4" /> Add Dish
-        </button>
-
-        <div className="mt-3 flex gap-2">
+      {/* <main> is its own scroll region, fully separate from TopBar, so
+          this only needs to clear its own top edge (top-0). */}
+      <div className="sticky-bar -mt-4 mb-4 flex flex-col gap-3">
+        <div className="flex gap-2">
           <div className="relative min-w-0 flex-1">
-            <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-300" />
+            <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Find Dish"
               disabled={loading || saving}
-              className="h-11 w-full min-w-0 rounded-xl border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
+              className="field pl-10"
             />
           </div>
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            disabled={loading || saving}
-            className="h-11 min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-2 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
-          >
-            <option value="">All categories</option>
-            {CATEGORY_OPTIONS.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
+          <button onClick={openNew} disabled={loading || saving} className="btn-primary shrink-0">
+            <IconPlus className="h-4 w-4" /> Add Dish
+          </button>
         </div>
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
+          <button
+            onClick={() => setCategoryFilter('')}
+            disabled={loading || saving}
+            className={`chip ${categoryFilter === '' ? 'chip-active' : ''}`}
+          >
+            All
+          </button>
+          {presentCategories.map((c) => (
+            <button
+              key={c}
+              onClick={() => setCategoryFilter(categoryFilter === c ? '' : c)}
+              disabled={loading || saving}
+              className={`chip ${categoryFilter === c ? 'chip-active' : ''}`}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+        {!loading && dishes.length > 0 && (
+          <p className="text-xs text-slate-500">
+            <span className="num text-slate-300">{dishes.length}</span> dishes ·{' '}
+            <span className="num text-emerald-300">{activeCount}</span> on the menu ·{' '}
+            <span className="num text-slate-400">{dishes.length - activeCount}</span> hidden
+          </p>
+        )}
       </div>
 
-      {loading && <p className="text-center text-sm text-gray-400">Loading…</p>}
+      {loading && (
+        <div className="flex flex-col gap-2">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="skeleton h-16" />
+          ))}
+        </div>
+      )}
       {loadError && <LoadError message={loadError} onRetry={load} />}
       {listError && (
         <div className="mb-3">
           <Banner tone="error">{listError}</Banner>
         </div>
       )}
-      {!loading && !loadError && categories.length === 0 && <p className="text-center text-sm text-gray-400">No dishes match.</p>}
+      {!loading && !loadError && categories.length === 0 && <p className="py-8 text-center text-sm text-slate-500">No dishes match.</p>}
 
-      {categories.map(([category, items]) => (
-        <div key={category} className="mb-4">
-          <h2 className="mb-2 text-xs font-bold uppercase tracking-wide text-gray-400">{category}</h2>
-          <div className="flex flex-col gap-2">
-            {items.map((dish) => (
-              <div key={dish.Id} className="flex items-center justify-between rounded-xl bg-white px-3 py-2.5 shadow-sm">
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => openEdit(dish)}
-                    disabled={saving}
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-50 text-gray-400 disabled:opacity-40"
-                  >
-                    <IconEdit className="h-4 w-4" />
-                  </button>
-                  <div>
-                    <p className="text-sm font-semibold text-gray-800">{dish.Name}</p>
-                    <p className="text-xs text-gray-400">{formatCurrency(Number(dish.Price))}</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => toggleActive(dish)}
-                  disabled={saving}
-                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-40 ${
-                    dish.Active === 'Y' ? 'bg-green-500' : 'bg-gray-300'
-                  }`}
-                  aria-label={dish.Active === 'Y' ? 'Active — tap to deactivate' : 'Inactive — tap to activate'}
+      <div className="flex flex-col gap-5">
+        {categories.map(([category, items]) => (
+          <section key={category} className="flex flex-col gap-2">
+            <h2 className="eyebrow">{category}</h2>
+            {items.map((dish) => {
+              const active = dish.Active === 'Y'
+              return (
+                <div
+                  key={dish.Id}
+                  className={`rounded-xl flex items-center justify-between gap-3 border border-white/[0.07] bg-white/[0.03] px-3 py-2.5 ${active ? '' : 'opacity-60'}`}
                 >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
-                      dish.Active === 'Y' ? 'translate-x-6' : 'translate-x-1'
+                  <div className="flex min-w-0 items-center gap-3">
+                    <button
+                      onClick={() => openEdit(dish)}
+                      disabled={saving}
+                      aria-label={`Edit ${dish.Name}`}
+                      className="btn-icon h-10 w-10 shrink-0"
+                    >
+                      <IconEdit className="h-4 w-4" />
+                    </button>
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] font-semibold text-slate-100">{dish.Name}</p>
+                      <p className="num text-sm text-slate-400">
+                        {formatCurrency(Number(dish.Price))}
+                        {!active && <span className="ml-2 font-sans text-[11px] font-semibold text-slate-500">Hidden</span>}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => toggleActive(dish)}
+                    disabled={saving}
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors disabled:opacity-40 ${
+                      active ? 'border-emerald-300/40 bg-emerald-500/70 shadow-[0_0_14px_-2px_rgb(16_185_129/0.7)]' : 'border-white/10 bg-white/10'
                     }`}
-                  />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-      ))}
+                    aria-label={active ? 'Active — tap to deactivate' : 'Inactive — tap to activate'}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                        active ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              )
+            })}
+          </section>
+        ))}
+      </div>
 
       {showForm && (
-        <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/40 sm:items-center" onClick={() => setShowForm(false)}>
-          <div className="w-full max-w-md rounded-t-2xl bg-white p-5 sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="mb-3 text-sm font-bold text-gray-800">{form.Id ? 'Edit Dish' : 'New Dish'}</h3>
+        <div className="sheet-backdrop" onClick={() => !saving && setShowForm(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-display mb-4 text-lg font-bold text-white">{form.Id ? 'Edit Dish' : 'New Dish'}</h3>
             {error && (
-              <div className="mb-2">
+              <div className="mb-3">
                 <Banner tone="error">{error}</Banner>
               </div>
             )}
-            <div className="flex flex-col gap-2">
-              <label className="text-xs text-gray-500">
-                Dish name <span className="text-rose-500">*</span>
+            <div className="flex flex-col gap-3">
+              <label className="field-label">
+                <span>
+                  Dish name <span className="text-rose-400">*</span>
+                </span>
                 <input
                   value={form.Name}
                   onChange={(e) => setForm({ ...form, Name: e.target.value })}
                   disabled={saving}
-                  className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
+                  className="field"
                 />
               </label>
-              <label className="text-xs text-gray-500">
-                Category <span className="text-rose-500">*</span>
-                <select
-                  value={form.Category}
-                  onChange={(e) => setForm({ ...form, Category: e.target.value })}
-                  disabled={saving}
-                  className="mt-1 w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
-                >
-                  <option value="" disabled>
-                    Select a category
-                  </option>
-                  {CATEGORY_OPTIONS.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
+              <div className="grid grid-cols-[1fr_8rem] gap-3">
+                <label className="field-label">
+                  <span>
+                    Category <span className="text-rose-400">*</span>
+                  </span>
+                  <select
+                    value={form.Category}
+                    onChange={(e) => setForm({ ...form, Category: e.target.value })}
+                    disabled={saving}
+                    className="field"
+                  >
+                    <option value="" disabled>
+                      Select a category
                     </option>
-                  ))}
-                </select>
-              </label>
-              <label className="text-xs text-gray-500">
-                Price <span className="text-rose-500">*</span>
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  value={form.Price}
-                  onChange={(e) => setForm({ ...form, Price: e.target.value })}
-                  disabled={saving}
-                  className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
-                />
-              </label>
+                    {CATEGORY_OPTIONS.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field-label">
+                  <span>
+                    Price (₹) <span className="text-rose-400">*</span>
+                  </span>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    value={form.Price}
+                    onChange={(e) => setForm({ ...form, Price: e.target.value })}
+                    disabled={saving}
+                    className="field num"
+                  />
+                </label>
+              </div>
             </div>
-            <div className="mt-4 flex gap-2">
-              <button
-                onClick={() => setShowForm(false)}
-                disabled={saving}
-                className="flex-1 rounded-xl bg-gray-100 py-2.5 text-sm font-semibold text-gray-600 disabled:opacity-40"
-              >
+            <div className="mt-5 flex gap-2">
+              <button onClick={() => setShowForm(false)} disabled={saving} className="btn-ghost flex-1">
                 Cancel
               </button>
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="flex-1 rounded-xl bg-orange-600 py-2.5 text-sm font-bold text-white disabled:opacity-40"
-              >
+              <button onClick={handleSave} disabled={saving} className="btn-primary flex-1">
                 {saving ? 'Saving…' : 'Save'}
               </button>
             </div>

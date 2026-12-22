@@ -49,8 +49,8 @@ function Shell() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-orange-200 border-t-orange-600" />
+      <div className="app-backdrop fixed inset-0 flex items-center justify-center">
+        <div className="spinner" />
       </div>
     )
   }
@@ -65,7 +65,7 @@ function Shell() {
           flex+justify-center here handles the mx-auto/max-w-md centering
           that a fixed element's own width can't do via margin auto once
           left/right aren't both set to 0. */}
-      <div className="fixed inset-0 flex justify-center bg-slate-50">
+      <div className="app-backdrop fixed inset-0 flex justify-center">
         {/* h-full now resolves reliably too, since its parent has a real
             (not computed-from-a-viewport-unit) height. */}
         <div className="flex h-full w-full max-w-md flex-col">

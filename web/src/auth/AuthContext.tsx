@@ -109,9 +109,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.location.reload()
   }
 
+  // Renders Google's button into el once. Login's ref callback fires on
+  // every re-render, and each renderButton call replaced the button's
+  // iframe again (3 times on a normal load) -- re-rendering only when the
+  // container element itself changes avoids that churn.
+  const renderedIntoRef = useRef<HTMLElement | null>(null)
   const renderSignInButton = (el: HTMLElement) => {
+    if (renderedIntoRef.current === el) return
     if (initializedRef.current && window.google) {
-      window.google.accounts.id.renderButton(el, { theme: 'outline', size: 'large', width: 280 })
+      window.google.accounts.id.renderButton(el, { theme: 'filled_black', shape: 'pill', size: 'large', text: 'signin_with', width: 300 })
+      renderedIntoRef.current = el
     }
   }
 

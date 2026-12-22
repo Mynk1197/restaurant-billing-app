@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useNavigationType } from 'react-router-dom'
 import { api, type Bill } from '../api/api'
-import { errorMessage, formatCurrency, formatDateTime, todayStr } from '../lib/format'
+import { addDays, errorMessage, formatCurrency, formatDateTime, todayStr } from '../lib/format'
 import { IconSearch } from '../components/icons'
 import Banner from '../components/Banner'
 import LoadError from '../components/LoadError'
@@ -97,50 +97,73 @@ export default function History() {
     )
   }, [bills, search])
 
+  const today = todayStr()
+  const quickRanges = [
+    { label: 'Today', from: today, to: today },
+    { label: 'Yesterday', from: addDays(today, -1), to: addDays(today, -1) },
+    { label: 'Last 7 days', from: addDays(today, -(MAX_RANGE_DAYS - 1)), to: today },
+  ]
+  const activeTotal = visibleBills.filter((b) => b.status !== 'Voided').reduce((sum, b) => sum + b.total, 0)
+
   return (
-    <div className="px-4 py-4">
+    <div className="flex flex-col gap-3 px-4 py-4">
       {/* Defaults to today so this doesn't load every bill ever created --
           widen the range to look further back, e.g. when searching for a
           customer whose last visit wasn't today. */}
-      <div className="mb-3 flex items-center gap-2">
+      <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
+        {quickRanges.map((r) => (
+          <button
+            key={r.label}
+            onClick={() => {
+              setDateFrom(r.from)
+              setDateTo(r.to)
+            }}
+            disabled={loading}
+            className={`chip ${dateFrom === r.from && dateTo === r.to ? 'chip-active' : ''}`}
+          >
+            {r.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex items-center gap-2">
         <input
           type="date"
           value={dateFrom}
           onChange={(e) => setDateFrom(e.target.value)}
           disabled={loading}
-          className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
+          aria-label="From date"
+          className="field flex-1"
         />
-        <span className="text-xs text-gray-400">to</span>
+        <span className="text-xs text-slate-500">to</span>
         <input
           type="date"
           value={dateTo}
           onChange={(e) => setDateTo(e.target.value)}
           disabled={loading}
-          className="min-w-0 flex-1 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
+          aria-label="To date"
+          className="field flex-1"
         />
       </div>
-      {rangeError && (
-        <div className="mb-3">
-          <Banner tone="error">{rangeError}</Banner>
-        </div>
-      )}
+      {rangeError && <Banner tone="error">{rangeError}</Banner>}
 
-      <div className="relative mb-3">
-        <IconSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-300" />
+      <div className="relative">
+        <IconSearch className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search by name, phone or bill #"
-          className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-9 pr-3 text-sm text-gray-800"
+          className="field pl-10"
         />
       </div>
 
-      <label className="mb-3 flex items-center gap-2 text-xs font-medium text-gray-500">
+      <label className="flex items-center gap-2.5 text-sm font-medium text-slate-400">
         <input
           type="checkbox"
           checked={showVoided}
           onChange={(e) => setShowVoided(e.target.checked)}
           disabled={loading}
+          className="h-5 w-5 rounded accent-brand-500"
         />
         Include voided bills
       </label>
@@ -157,46 +180,67 @@ export default function History() {
       )}
 
       {!rangeError && !loadError && (
-        <div className="mb-3 flex items-center justify-between">
-          <p className="text-xs font-semibold text-gray-500">
-            {loading ? 'Loading…' : `${visibleBills.length} bill${visibleBills.length === 1 ? '' : 's'}`}
-          </p>
+        <div className="card-pad flex items-center justify-between">
+          <div>
+            <p className="eyebrow">Bills</p>
+            <p className="mt-1 text-sm font-semibold text-slate-300">
+              {loading ? 'Loading…' : `${visibleBills.length} bill${visibleBills.length === 1 ? '' : 's'}`}
+            </p>
+          </div>
           {!loading && visibleBills.length > 0 && (
-            <p className="text-xs font-bold text-gray-800">
-              Total: {formatCurrency(visibleBills.filter((b) => b.status !== 'Voided').reduce((sum, b) => sum + b.total, 0))}
+            <p className="text-right">
+              <span className="block text-[11px] text-slate-500">Total</span>
+              <span className="num text-gradient text-xl font-bold">{formatCurrency(activeTotal)}</span>
             </p>
           )}
         </div>
       )}
 
-      {!loading && !rangeError && !loadError && visibleBills.length === 0 && <p className="text-center text-sm text-gray-400">No bills found.</p>}
+      {loading && !rangeError && !loadError && (
+        <div className="flex flex-col gap-2">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="skeleton h-16" />
+          ))}
+        </div>
+      )}
 
-      <div className="flex flex-col gap-2">
-        {visibleBills.map((bill) => (
-          <button
-            key={bill.billNo}
-            onClick={() => navigate(`/bill/${bill.billNo}`, { state: { bill } })}
-            disabled={loading}
-            className={`flex items-center justify-between rounded-xl bg-white px-3 py-2.5 text-left shadow-sm disabled:opacity-50 ${
-              bill.status === 'Voided' ? 'opacity-60' : ''
-            }`}
-          >
-            <div>
-              <p className="text-sm font-semibold text-gray-800">
-                #{bill.billNo} · {bill.customerName || 'Walk-in'}
-                {bill.tableNumber && <span className="text-gray-400"> · Table {bill.tableNumber}</span>}
-                {bill.status === 'Voided' && (
-                  <span className="ml-2 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-600">VOIDED</span>
-                )}
-              </p>
-              <p className="text-xs text-gray-400">{formatDateTime(bill.dateTime)}</p>
-            </div>
-            <p className={`text-sm font-bold ${bill.status === 'Voided' ? 'text-gray-400 line-through' : 'text-gray-800'}`}>
-              {formatCurrency(bill.total)}
-            </p>
-          </button>
-        ))}
-      </div>
+      {!loading && !rangeError && !loadError && visibleBills.length === 0 && (
+        <p className="py-6 text-center text-sm text-slate-500">No bills found.</p>
+      )}
+
+      {!loading && (
+        <div className="flex flex-col gap-2">
+          {visibleBills.map((bill) => {
+            const voided = bill.status === 'Voided'
+            return (
+              <button
+                key={bill.billNo}
+                onClick={() => navigate(`/bill/${bill.billNo}`, { state: { bill } })}
+                className={`card flex items-center gap-3 px-3.5 py-3 text-left transition active:scale-[0.99] ${voided ? 'opacity-60' : ''}`}
+              >
+                <span className="num flex h-11 min-w-11 items-center justify-center rounded-xl border border-white/10 bg-ink-900 px-2 text-sm font-bold text-brand-300">
+                  #{bill.billNo}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-slate-100">
+                    {bill.customerName || 'Walk-in'}
+                    {voided && (
+                      <span className="ml-2 rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300">VOIDED</span>
+                    )}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {formatDateTime(bill.dateTime)}
+                    {bill.tableNumber && ` · Table ${bill.tableNumber}`} · {bill.paymentMethod}
+                  </p>
+                </div>
+                <p className={`num text-base font-bold ${voided ? 'text-slate-500 line-through' : 'text-white'}`}>
+                  {formatCurrency(bill.total)}
+                </p>
+              </button>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

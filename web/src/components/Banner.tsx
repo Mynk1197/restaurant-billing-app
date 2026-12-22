@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 
 const TONE_CLASSES = {
-  success: 'bg-green-50 text-green-700',
-  error: 'bg-rose-50 text-rose-600',
+  success: 'border-emerald-400/25 bg-emerald-400/10 text-emerald-200',
+  error: 'border-rose-400/25 bg-rose-500/10 text-rose-200',
 } as const
 
 // Only ever rendered while its message is set (callers use `{error && <Banner>}`),
@@ -21,7 +21,7 @@ export default function Banner({ tone, children }: { tone: 'success' | 'error'; 
   }, [])
 
   return (
-    <p ref={ref} className={`rounded-lg px-3 py-2 text-sm font-medium ${TONE_CLASSES[tone]}`}>
+    <p ref={ref} className={`animate-rise rounded-xl border px-3.5 py-2.5 text-sm font-medium ${TONE_CLASSES[tone]}`}>
       {children}
     </p>
   )

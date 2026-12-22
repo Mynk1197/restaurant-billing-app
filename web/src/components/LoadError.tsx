@@ -7,10 +7,7 @@ export default function LoadError({ message, onRetry }: { message: string; onRet
   return (
     <div className="flex flex-col gap-3 py-4">
       <Banner tone="error">{message}</Banner>
-      <button
-        onClick={onRetry}
-        className="self-center rounded-xl bg-orange-600 px-6 py-2.5 text-sm font-bold text-white"
-      >
+      <button onClick={onRetry} className="btn-primary self-center px-8">
         Try again
       </button>
     </div>

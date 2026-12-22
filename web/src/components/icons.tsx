@@ -3,9 +3,9 @@ type IconProps = { className?: string }
 export function LogoMark({ className }: IconProps) {
   return (
     <svg className={className} viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <rect width="32" height="32" rx="8" fill="#ea580c" />
-      <path d="M9 8v9a3 3 0 0 0 3 3v4M9 8v4M12 8v4M15 8v4M23 8c-3 0-5 2.5-5 6s2 6 5 6" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M23 20v4" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+      <rect width="32" height="32" rx="8" style={{ fill: 'rgb(var(--accent-600))' }} />
+      <path d="M9 8v9a3 3 0 0 0 3 3v4M9 8v4M12 8v4M15 8v4M23 8c-3 0-5 2.5-5 6s2 6 5 6" style={{ stroke: 'rgb(var(--accent-ink))' }} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M23 20v4" style={{ stroke: 'rgb(var(--accent-ink))' }} strokeWidth="2" strokeLinecap="round" />
     </svg>
   )
 }
@@ -146,6 +146,23 @@ export function IconTable({ className }: IconProps) {
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <rect x="3" y="6" width="18" height="4" rx="1" />
       <path d="M6 10v8M18 10v8" />
+    </svg>
+  )
+}
+
+export function IconRefresh({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <path d="M21 3v6h-6" />
+    </svg>
+  )
+}
+
+export function IconSpark({ className }: IconProps) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8" />
     </svg>
   )
 }

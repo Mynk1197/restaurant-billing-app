@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { api, type Order } from '../api/api'
 import { errorMessage, formatCurrency } from '../lib/format'
 import LoadError from '../components/LoadError'
+import { IconRefresh } from '../components/icons'
 
 // The grid from the last visit, kept at module scope so coming back to
 // Tables (e.g. after finalizing one) shows it instantly while a fresh copy
@@ -46,34 +47,55 @@ export default function Tables() {
   const tableCount = grid?.tableCount ?? 0
   const orderByTable = new Map((grid?.orders ?? []).map((o) => [String(o.tableNumber), o]))
   const tableNumbers = Array.from({ length: tableCount }, (_, i) => String(i + 1))
+  // Order.items (an in-progress draft) don't carry a computed lineTotal the
+  // way a finalized Bill's items do -- only price/qty are stored, so running
+  // totals are computed here (before tax).
+  const orderTotal = (o: Order) => o.items.reduce((sum, it) => sum + it.price * it.qty, 0)
+  const occupiedCount = tableNumbers.filter((n) => orderByTable.has(n)).length
+  const runningTotal = tableNumbers.reduce((sum, n) => sum + (orderByTable.has(n) ? orderTotal(orderByTable.get(n)!) : 0), 0)
 
   return (
-    <div className="px-4 py-4">
+    <div className="flex flex-col gap-4 px-4 py-4">
       {error && <LoadError message={error} onRetry={retry} />}
 
       {!grid && refreshing && (
-        <div className="flex justify-center py-8">
-          <div className="h-8 w-8 animate-spin rounded-full border-4 border-orange-200 border-t-orange-600" />
+        <div className="grid grid-cols-3 gap-3">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="skeleton h-28" />
+          ))}
         </div>
       )}
 
       {grid && tableCount === 0 && (
-        <p className="py-8 text-center text-sm text-gray-400">
-          No tables configured yet. Set "Number of tables" in GST Settings.
+        <p className="py-8 text-center text-sm text-slate-500">
+          No tables configured yet. Set "Number of tables" in Settings.
         </p>
       )}
 
       {grid && tableCount > 0 && (
         <>
-          {refreshing && <p className="mb-2 text-center text-[11px] text-gray-400">Updating…</p>}
+          <div className="card-pad flex items-center justify-between">
+            <div>
+              <p className="eyebrow">Floor</p>
+              <p className="mt-1 text-sm text-slate-300">
+                <span className="num text-xl font-bold text-white">{occupiedCount}</span>
+                <span className="text-slate-500"> / {tableCount}</span> tables in use
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="text-[11px] text-slate-500">Running (before tax)</p>
+              <p className="num text-gradient text-xl font-bold">{formatCurrency(runningTotal)}</p>
+            </div>
+            <button onClick={retry} disabled={refreshing} aria-label="Refresh tables" className="btn-icon ml-3 h-9 w-9">
+              <IconRefresh className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+
           <div className="grid grid-cols-3 gap-3">
             {tableNumbers.map((tableNumber) => {
               const order = orderByTable.get(tableNumber)
               const occupied = !!order
-              // Order.items (an in-progress draft) don't carry a computed
-              // lineTotal the way a finalized Bill's items do -- only
-              // price/qty are stored, so the running total is computed here.
-              const total = order ? order.items.reduce((sum, it) => sum + it.price * it.qty, 0) : 0
+              const itemCount = order ? order.items.reduce((sum, it) => sum + it.qty, 0) : 0
               return (
                 <button
                   key={tableNumber}
@@ -85,21 +107,48 @@ export default function Tables() {
                   onClick={() =>
                     navigate(`/tables/${tableNumber}`, { state: refreshing ? undefined : { order: order ?? null } })
                   }
-                  className={`flex flex-col items-center justify-center gap-1 rounded-2xl py-5 shadow-sm ${
-                    occupied ? 'bg-orange-600 text-white' : 'bg-white text-gray-800'
+                  className={`relative flex h-28 flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl border transition active:scale-[0.97] ${
+                    occupied
+                      ? 'border-brand-500/60 bg-linear-to-br from-brand-600/35 via-brand-500/15 to-transparent shadow-[0_0_30px_-10px_rgb(var(--accent-500)/calc(0.9*var(--glow-k)))]'
+                      : 'border-white/[0.07] bg-white/[0.03]'
                   }`}
                 >
-                  <span className="text-lg font-extrabold">Table {tableNumber}</span>
-                  <span className={`text-[11px] font-semibold ${occupied ? 'text-orange-100' : 'text-gray-400'}`}>
-                    {occupied ? 'Occupied' : 'Free'}
+                  <span
+                    className={`absolute right-2.5 top-2.5 h-2 w-2 rounded-full ${
+                      occupied ? 'bg-brand-400 shadow-[0_0_8px_rgb(var(--accent-400)/var(--glow-k))]' : 'bg-emerald-400/70'
+                    }`}
+                  />
+                  <span aria-hidden className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">Table</span>
+                  <span className="sr-only">Table {tableNumber}</span>
+                  <span aria-hidden className="num -mt-1 text-3xl font-extrabold text-white">
+                    {tableNumber}
                   </span>
-                  {occupied && <span className="text-xs font-bold">{formatCurrency(total)}</span>}
+                  {occupied ? (
+                    <>
+                      <span className="sr-only">Occupied</span>
+                      <span className="num text-xs font-bold text-brand-200">{formatCurrency(orderTotal(order))}</span>
+                      <span className="text-[10px] text-slate-400">
+                        {itemCount} item{itemCount === 1 ? '' : 's'}
+                        {order.updatedAt ? ` · ${minutesAgo(order.updatedAt)}` : ''}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-[11px] font-medium text-emerald-300/80">Free</span>
+                  )}
                 </button>
               )
             })}
           </div>
+          {refreshing && <p className="text-center text-[11px] text-slate-500">Updating…</p>}
         </>
       )}
     </div>
   )
+}
+
+function minutesAgo(iso: string): string {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins}m`
+  return `${Math.floor(mins / 60)}h ${mins % 60}m`
 }

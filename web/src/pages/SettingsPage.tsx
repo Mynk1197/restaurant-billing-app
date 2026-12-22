@@ -4,6 +4,7 @@ import Banner from '../components/Banner'
 import LoadError from '../components/LoadError'
 import { cacheSettings } from '../hooks/useDishesAndSettings'
 import { errorMessage } from '../lib/format'
+import { IconMinus, IconPlus } from '../components/icons'
 
 export default function SettingsPage() {
   const [form, setForm] = useState<Settings | null>(null)
@@ -83,99 +84,113 @@ export default function SettingsPage() {
         />
       </div>
     ) : (
-      <p className="px-4 py-8 text-center text-sm text-gray-400">Loading…</p>
+      <div className="flex flex-col gap-3 px-4 py-4">
+        <div className="skeleton h-56" />
+        <div className="skeleton h-32" />
+        <div className="skeleton h-24" />
+      </div>
     )
   }
 
+  const sgst = Number(form.SGSTRate) || 0
+  const cgst = Number(form.CGSTRate) || 0
+  const tables = Number(form.TableCount) || 0
+
   return (
-    <div className="flex flex-col gap-3 px-4 py-4">
+    <div className="flex flex-col gap-4 px-4 pt-4">
       {saved && <Banner tone="success">✓ Settings saved — your changes are live for the next bill.</Banner>}
       {error && <Banner tone="error">{error}</Banner>}
 
-      <div className="rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-gray-400">Restaurant details</h2>
-        <div className="flex flex-col gap-2">
-          <label className="text-xs text-gray-500">
-            Restaurant name <span className="text-rose-500">*</span>
-            <input
-              value={form.RestaurantName}
-              onChange={(e) => update({ RestaurantName: e.target.value })}
-              disabled={saving}
-              className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
-            />
+      <section className="card-pad">
+        <h2 className="eyebrow mb-4">Restaurant details</h2>
+        <p className="-mt-2 mb-4 text-xs text-slate-500">Printed at the top of every receipt.</p>
+        <div className="flex flex-col gap-3">
+          <label className="field-label">
+            <span>
+              Restaurant name <span className="text-rose-400">*</span>
+            </span>
+            <input value={form.RestaurantName} onChange={(e) => update({ RestaurantName: e.target.value })} disabled={saving} className="field" />
           </label>
-          <label className="text-xs text-gray-500">
-            Address <span className="text-rose-500">*</span>
-            <input
-              value={form.Address}
-              onChange={(e) => update({ Address: e.target.value })}
-              disabled={saving}
-              className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
-            />
+          <label className="field-label">
+            <span>
+              Address <span className="text-rose-400">*</span>
+            </span>
+            <input value={form.Address} onChange={(e) => update({ Address: e.target.value })} disabled={saving} className="field" />
           </label>
-          <label className="text-xs text-gray-500">
-            Phone (10 digits) <span className="text-rose-500">*</span>
+          <label className="field-label">
+            <span>
+              Phone (10 digits) <span className="text-rose-400">*</span>
+            </span>
             <input
               value={form.Phone}
               onChange={(e) => update({ Phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
               inputMode="numeric"
               maxLength={10}
               disabled={saving}
-              className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
+              className="field num"
             />
           </label>
         </div>
-      </div>
+      </section>
 
-      <div className="rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-gray-400">GST rates</h2>
-        <div className="grid grid-cols-2 gap-2">
-          <label className="text-xs text-gray-500">
-            SGST % <span className="text-rose-500">*</span>
-            <input
-              type="number"
-              value={form.SGSTRate}
-              onChange={(e) => update({ SGSTRate: e.target.value })}
-              disabled={saving}
-              className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
-            />
+      <section className="card-pad">
+        <h2 className="eyebrow mb-4">GST rates</h2>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="field-label">
+            <span>
+              SGST % <span className="text-rose-400">*</span>
+            </span>
+            <input type="number" inputMode="decimal" value={form.SGSTRate} onChange={(e) => update({ SGSTRate: e.target.value })} disabled={saving} className="field num" />
           </label>
-          <label className="text-xs text-gray-500">
-            CGST % <span className="text-rose-500">*</span>
-            <input
-              type="number"
-              value={form.CGSTRate}
-              onChange={(e) => update({ CGSTRate: e.target.value })}
-              disabled={saving}
-              className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
-            />
+          <label className="field-label">
+            <span>
+              CGST % <span className="text-rose-400">*</span>
+            </span>
+            <input type="number" inputMode="decimal" value={form.CGSTRate} onChange={(e) => update({ CGSTRate: e.target.value })} disabled={saving} className="field num" />
           </label>
         </div>
-      </div>
+        <p className="mt-3 rounded-xl border border-white/[0.06] bg-ink-950/60 px-3 py-2 text-xs text-slate-400">
+          A <span className="num text-slate-200">₹1,000</span> bill becomes{' '}
+          <span className="num font-semibold text-brand-300">₹{(1000 * (1 + (sgst + cgst) / 100)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}</span>{' '}
+          with <span className="num">{sgst + cgst}%</span> GST.
+        </p>
+      </section>
 
-      <div className="rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-gray-400">Dine-in</h2>
-        <label className="text-xs text-gray-500">
-          Number of tables <span className="text-rose-500">*</span>
+      <section className="card-pad">
+        <h2 className="eyebrow mb-4">Dine-in</h2>
+        <label htmlFor="table-count" className="text-xs font-medium text-slate-400">
+          Number of tables <span className="text-rose-400">*</span>
+        </label>
+        <div className="mt-1.5 flex items-center gap-2">
+          <button
+            onClick={() => update({ TableCount: String(Math.max(1, tables - 1)) })}
+            disabled={saving || tables <= 1}
+            aria-label="One table fewer"
+            className="btn-icon"
+          >
+            <IconMinus className="h-4 w-4" />
+          </button>
           <input
+            id="table-count"
             type="number"
             inputMode="numeric"
             min={1}
             value={form.TableCount}
             onChange={(e) => update({ TableCount: e.target.value })}
             disabled={saving}
-            className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
+            className="field num w-24 text-center text-lg font-bold"
           />
-        </label>
-      </div>
+          <button onClick={() => update({ TableCount: String(tables + 1) })} disabled={saving} aria-label="One more table" className="btn-icon">
+            <IconPlus className="h-4 w-4" />
+          </button>
+        </div>
+      </section>
 
-      <button
-        onClick={handleSave}
-        disabled={saving}
-        className="w-full rounded-xl bg-orange-600 py-3 text-sm font-bold text-white disabled:opacity-40"
-      >
-        {saving ? 'Saving…' : 'Save Settings'}
-      </button>
+      <div className="sticky bottom-0 -mx-4 bg-linear-to-t from-ink-950 via-ink-950/90 to-transparent px-4 pt-6 pb-2">
+        <button onClick={handleSave} disabled={saving} className="btn-primary w-full text-base">
+          {saving ? 'Saving…' : 'Save Settings'}
+        </button>
+      </div>
     </div>
   )
 }

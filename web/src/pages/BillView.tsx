@@ -61,7 +61,7 @@ export default function BillView() {
   const goBack = () => (returnTo ? navigate(returnTo) : navigate(-1))
 
   const backButton = (
-    <button onClick={goBack} className="mb-3 flex items-center gap-1 text-sm font-medium text-gray-500">
+    <button onClick={goBack} className="btn-ghost mb-4 h-9 min-h-9 px-3 text-xs">
       <IconArrowLeft className="h-4 w-4" /> {returnLabel}
     </button>
   )
@@ -79,7 +79,7 @@ export default function BillView() {
             }}
           />
         ) : (
-          <p className="py-8 text-center text-sm text-gray-400">Loading bill…</p>
+          <div className="skeleton h-96" />
         )}
       </div>
     )
@@ -88,7 +88,7 @@ export default function BillView() {
     return (
       <div className="px-4 py-4">
         {backButton}
-        <p className="py-8 text-center text-sm text-gray-400">Bill not found.</p>
+        <p className="py-8 text-center text-sm text-slate-500">Bill not found.</p>
       </div>
     )
   }
@@ -140,21 +140,21 @@ export default function BillView() {
   // clear "done, next customer" action.
   if (chatOpened && bill) {
     return (
-      <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
-        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-green-600">
-          <IconCheck className="h-7 w-7" />
+      <div className="flex flex-col items-center justify-center px-6 py-16 text-center animate-rise">
+        <div className="relative mb-6">
+          <div className="absolute inset-0 rounded-full bg-emerald-400/40 blur-2xl" />
+          <div className="relative flex h-20 w-20 items-center justify-center rounded-full border border-emerald-300/40 bg-emerald-400/15 text-emerald-300">
+            <IconCheck className="h-10 w-10" />
+          </div>
         </div>
-        <h2 className="text-base font-bold text-gray-800">WhatsApp opened for Bill #{bill.billNo}</h2>
-        <p className="mt-1 max-w-xs text-sm text-gray-500">
+        <h2 className="font-display text-xl font-bold text-white">WhatsApp opened for Bill #{bill.billNo}</h2>
+        <p className="mt-2 max-w-xs text-sm text-slate-400">
           Attach the downloaded PDF in that chat and send it, if you haven't already.
         </p>
-        <button
-          onClick={goBack}
-          className="mt-6 w-full max-w-xs rounded-xl bg-orange-600 py-3 text-sm font-bold text-white"
-        >
+        <button onClick={goBack} className="btn-primary mt-8 w-full max-w-xs text-base">
           {returnTo ? `Close · ${returnLabel}` : 'Close'}
         </button>
-        <button onClick={() => setChatOpened(false)} className="mt-3 text-xs font-medium text-gray-400">
+        <button onClick={() => setChatOpened(false)} className="mt-4 text-xs font-medium text-slate-500">
           View receipt again
         </button>
       </div>
@@ -162,86 +162,97 @@ export default function BillView() {
   }
 
   const isVoided = bill.status === 'Voided'
+  const phoneReady = phone.length === 10
 
   return (
     <div className="px-4 py-4">
       {backButton}
 
       {isVoided && (
-        <div className="mb-3 rounded-xl bg-rose-50 px-3 py-2.5 text-sm text-rose-700">
-          <p className="font-bold">VOIDED</p>
+        <div className="mb-4 rounded-2xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+          <p className="font-display font-bold tracking-wide">VOIDED</p>
           <p className="mt-0.5 text-xs">Reason: {bill.voidReason}</p>
-          {bill.voidedAt && <p className="text-xs text-rose-500">{formatDateTime(bill.voidedAt)}</p>}
+          {bill.voidedAt && <p className="text-xs text-rose-300/70">{formatDateTime(bill.voidedAt)}</p>}
         </div>
       )}
 
-      <div className={`rounded-2xl bg-white p-5 shadow-sm ${isVoided ? 'opacity-60' : ''}`}>
-        <div className="text-center">
-          <p className="text-base font-extrabold text-gray-800">{bill.restaurantName}</p>
-          {bill.address && <p className="text-xs text-gray-400">{bill.address}</p>}
-          {bill.phone && <p className="text-xs text-gray-400">{bill.phone}</p>}
-        </div>
-
-        <div className="my-3 flex justify-between border-t border-dashed border-gray-200 pt-3 text-xs text-gray-500">
-          <span>
-            Bill #{bill.billNo}
-            {bill.tableNumber && ` · Table ${bill.tableNumber}`}
-          </span>
-          <span>{formatDateTime(bill.dateTime)}</span>
-        </div>
-        {bill.customerName && <p className="mb-2 text-xs text-gray-500">Customer: {bill.customerName}</p>}
-
-        <div className="space-y-1.5 border-t border-dashed border-gray-200 py-3">
-          {bill.items.map((item, i) => (
-            <div key={i} className="flex justify-between text-xs text-gray-600">
-              <span>
-                {item.name} × {item.qty}
-              </span>
-              <span>{formatCurrency(item.lineTotal)}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="space-y-1 border-t border-dashed border-gray-200 pt-3 text-xs text-gray-500">
-          <div className="flex justify-between">
-            <span>Subtotal</span>
-            <span>{formatCurrency(bill.subtotal)}</span>
+      {/* The receipt itself stays light, like the paper slip the customer
+          gets -- easy to read out and to show across the counter. */}
+      <div className={`relative ${isVoided ? 'opacity-50 grayscale' : ''}`}>
+        <div className="rounded-t-2xl bg-[#fbfaf7] px-5 pt-6 pb-8 text-slate-700 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.9)]">
+          <div className="text-center">
+            <p className="font-display text-lg font-extrabold text-slate-900">{bill.restaurantName}</p>
+            {bill.address && <p className="text-xs text-slate-500">{bill.address}</p>}
+            {bill.phone && <p className="text-xs text-slate-500">{bill.phone}</p>}
           </div>
-          {bill.discount > 0 && (
+
+          <div className="my-4 flex justify-between border-t border-dashed border-slate-300 pt-3 text-xs text-slate-500">
+            <span className="font-semibold text-slate-700">
+              Bill #{bill.billNo}
+              {bill.tableNumber && ` · Table ${bill.tableNumber}`}
+            </span>
+            <span>{formatDateTime(bill.dateTime)}</span>
+          </div>
+          {bill.customerName && <p className="mb-2 text-xs text-slate-500">Customer: {bill.customerName}</p>}
+
+          <div className="space-y-2 border-t border-dashed border-slate-300 py-3">
+            {bill.items.map((item, i) => (
+              <div key={i} className="flex justify-between gap-3 text-sm">
+                <span className="text-slate-700">
+                  {item.name} × {item.qty}
+                </span>
+                <span className="num text-slate-800">{formatCurrency(item.lineTotal)}</span>
+              </div>
+            ))}
+          </div>
+
+          <div className="space-y-1.5 border-t border-dashed border-slate-300 pt-3 text-sm text-slate-500">
             <div className="flex justify-between">
-              <span>Discount</span>
-              <span>-{formatCurrency(bill.discount)}</span>
+              <span>Subtotal</span>
+              <span className="num">{formatCurrency(bill.subtotal)}</span>
             </div>
-          )}
-          <div className="flex justify-between">
-            <span>SGST</span>
-            <span>{formatCurrency(bill.sgst)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>CGST</span>
-            <span>{formatCurrency(bill.cgst)}</span>
-          </div>
-          <div className="flex justify-between text-sm font-bold text-gray-800">
-            <span>Total</span>
-            <span>{formatCurrency(bill.total)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>Payment</span>
-            <span>{bill.paymentMethod}</span>
+            {bill.discount > 0 && (
+              <div className="flex justify-between">
+                <span>Discount</span>
+                <span className="num">-{formatCurrency(bill.discount)}</span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span>SGST</span>
+              <span className="num">{formatCurrency(bill.sgst)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>CGST</span>
+              <span className="num">{formatCurrency(bill.cgst)}</span>
+            </div>
+            <div className="flex items-baseline justify-between border-t border-slate-300 pt-2.5">
+              <span className="font-semibold text-slate-800">Total</span>
+              <span className="num text-2xl font-extrabold text-slate-900">{formatCurrency(bill.total)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Payment</span>
+              <span className="font-semibold text-slate-700">{bill.paymentMethod}</span>
+            </div>
           </div>
         </div>
+        {/* torn-paper bottom edge */}
+        <div
+          className="h-3 w-full bg-[#fbfaf7]"
+          style={{ maskImage: 'radial-gradient(circle at 8px 12px, transparent 6px, #000 6.5px)', maskSize: '16px 12px', WebkitMaskImage: 'radial-gradient(circle at 8px 12px, transparent 6px, #000 6.5px)', WebkitMaskSize: '16px 12px' }}
+        />
       </div>
 
       {error && (
-        <div className="mt-3">
+        <div className="mt-4">
           <Banner tone="error">{error}</Banner>
         </div>
       )}
 
       {!isVoided && (
         <>
-          <div className="mt-4 rounded-2xl bg-white p-4 shadow-sm">
-            <label className="text-xs text-gray-500">
+          <div className="card-pad mt-5">
+            <p className="eyebrow">Send to customer</p>
+            <label className="field-label mt-3">
               WhatsApp number
               <input
                 value={phone}
@@ -249,44 +260,37 @@ export default function BillView() {
                 inputMode="numeric"
                 maxLength={10}
                 placeholder="10-digit number"
-                className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800"
+                className="field num"
               />
             </label>
-          </div>
 
-          <div className="mt-3 flex flex-col gap-2">
-            <button
-              onClick={handleDownload}
-              className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-sm font-bold text-white"
-            >
-              <IconDownload className="h-4 w-4" />
-              {pdfSaved ? 'PDF downloaded — tap again to re-download' : '1. Download Bill PDF'}
-            </button>
-            <button
-              onClick={handleOpenChat}
-              disabled={phone.length !== 10 || !pdfSaved}
-              className="flex items-center justify-center gap-2 rounded-xl bg-green-600 py-3 text-sm font-bold text-white disabled:opacity-40"
-            >
-              <IconWhatsApp className="h-4 w-4" />
-              2. Open WhatsApp Chat
-            </button>
+            <div className="mt-4 flex flex-col gap-2">
+              <button onClick={handleDownload} className={pdfSaved ? 'btn-ghost w-full' : 'btn-primary w-full'}>
+                <StepDot n={1} done={pdfSaved} />
+                <IconDownload className="h-4 w-4" />
+                {pdfSaved ? 'PDF downloaded — tap again to re-download' : '1. Download Bill PDF'}
+              </button>
+              <button onClick={handleOpenChat} disabled={!phoneReady || !pdfSaved} className="btn-success w-full">
+                <StepDot n={2} done={false} />
+                <IconWhatsApp className="h-4 w-4" />
+                2. Open WhatsApp Chat
+              </button>
+            </div>
+            <p className="mt-3 text-center text-xs text-slate-500">
+              {!phoneReady
+                ? 'Enter a 10-digit WhatsApp number to enable sending.'
+                : !pdfSaved
+                  ? "Download the PDF first, then open the chat and attach it — WhatsApp can't auto-attach a file to a specific contact without its paid Business API."
+                  : 'Now open the chat and attach the downloaded PDF from your Downloads.'}
+            </p>
           </div>
-          {phone.length !== 10 && (
-            <p className="mt-2 text-center text-xs text-gray-400">Enter a 10-digit WhatsApp number to enable sending.</p>
-          )}
-          {phone.length === 10 && !pdfSaved && (
-            <p className="mt-2 text-center text-xs text-gray-400">Download the PDF first, then open the chat and attach it — WhatsApp can't auto-attach a file to a specific contact without its paid Business API.</p>
-          )}
-          {phone.length === 10 && pdfSaved && (
-            <p className="mt-2 text-center text-xs text-gray-400">Now open the chat and attach the downloaded PDF from your Downloads.</p>
-          )}
 
           <button
             onClick={() => {
               setVoidReason('')
               setShowVoidModal(true)
             }}
-            className="mt-4 w-full rounded-xl border border-rose-200 bg-white py-2.5 text-sm font-semibold text-rose-600"
+            className="btn-danger mt-4 w-full"
           >
             Void Bill
           </button>
@@ -294,37 +298,32 @@ export default function BillView() {
       )}
 
       {showVoidModal && (
-        <div
-          className="fixed inset-0 z-30 flex items-end justify-center bg-black/40"
-          onClick={() => !voiding && setShowVoidModal(false)}
-        >
-          <div className="w-full max-w-md rounded-t-2xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="mb-1 text-sm font-bold text-gray-800">Void Bill #{bill.billNo}</h3>
-            <p className="mb-3 text-xs text-gray-500">
+        <div className="sheet-backdrop" onClick={() => !voiding && setShowVoidModal(false)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-display text-lg font-bold text-white">Void Bill #{bill.billNo}</h3>
+            <p className="mt-1 mb-4 text-sm text-slate-400">
               This keeps the bill for record-keeping but excludes it from Reports and History totals. This can't be undone.
             </p>
-            <label className="text-xs text-gray-500">
-              Reason <span className="text-rose-500">*</span>
+            <label className="field-label">
+              <span>
+                Reason <span className="text-rose-400">*</span>
+              </span>
               <input
                 value={voidReason}
                 onChange={(e) => setVoidReason(e.target.value)}
                 disabled={voiding}
                 placeholder="e.g. wrong items, customer walked out"
-                className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-800 disabled:bg-gray-50 disabled:text-gray-400"
+                className="field"
               />
             </label>
-            <div className="mt-4 flex gap-2">
-              <button
-                onClick={() => setShowVoidModal(false)}
-                disabled={voiding}
-                className="flex-1 rounded-xl bg-gray-100 py-2.5 text-sm font-semibold text-gray-600 disabled:opacity-40"
-              >
+            <div className="mt-5 flex gap-2">
+              <button onClick={() => setShowVoidModal(false)} disabled={voiding} className="btn-ghost flex-1">
                 Cancel
               </button>
               <button
                 onClick={handleVoidConfirm}
                 disabled={voiding || !voidReason.trim()}
-                className="flex-1 rounded-xl bg-rose-600 py-2.5 text-sm font-bold text-white disabled:opacity-40"
+                className="btn flex-1 bg-rose-600 text-white shadow-[0_8px_24px_-8px_rgb(225_29_72/0.7)]"
               >
                 {voiding ? 'Voiding…' : 'Confirm Void'}
               </button>
@@ -333,5 +332,18 @@ export default function BillView() {
         </div>
       )}
     </div>
+  )
+}
+
+function StepDot({ n, done }: { n: number; done: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`num flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold ${
+        done ? 'bg-emerald-400 text-ink-950' : 'bg-black/25 text-white'
+      }`}
+    >
+      {done ? '✓' : n}
+    </span>
   )
 }

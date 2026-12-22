@@ -46,7 +46,9 @@ let browser;
   // Uses the installed Google Chrome by default; E2E_BROWSER=chromium uses
   // Playwright's own (after `npx playwright install chromium`).
   browser = await chromium.launch({ channel: process.env.E2E_BROWSER === 'chromium' ? undefined : 'chrome', headless: true });
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, acceptDownloads: true, hasTouch: true, isMobile: true });
+  // E2E_VIEWPORT=375x667 runs it at another phone size (default iPhone 14).
+  const [vw, vh] = (process.env.E2E_VIEWPORT || '390x844').split('x').map(Number)
+  const context = await browser.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 2, acceptDownloads: true, hasTouch: true, isMobile: true });
   await context.route('https://accounts.google.com/gsi/client', (route) => route.fulfill({ contentType: 'text/javascript', body: FAKE_GSI }));
   // wa.me tabs: don't actually leave for WhatsApp.
   await context.route('https://wa.me/**', (route) => route.fulfill({ contentType: 'text/html', body: '<p>whatsapp stub</p>' }));
@@ -61,6 +63,8 @@ let browser;
   // ---------- sign-in ----------
   await page.addInitScript(() => { window.__testCredential = 'test:intruder@example.com'; });
   await page.goto(APP);
+  await page.getByText('Sign in with Google (test)').waitFor();
+  await page.screenshot({ path: shots + '/00-login.png' });
   await page.getByText('Sign in with Google (test)').click();
   await page.getByText(/not an authorized staff account/).waitFor({ timeout: 8000 });
   check('sign-in: non-staff account gets the "not authorized" message', true);
@@ -99,10 +103,12 @@ let browser;
   await page.getByRole('spinbutton').fill('30');
   // 240 + 90 = 330 - 30 = 300 + 7.5 + 7.5 = 315
   check('billing: live total with discount and GST', await page.getByRole('button', { name: 'Create Bill · ₹315.00' }).isVisible(), await page.locator('body').innerText());
+  await page.waitForTimeout(400); // let chip colour transitions finish
   await page.screenshot({ path: shots + '/02-checkout.png' });
   await page.getByRole('button', { name: 'Create Bill · ₹315.00' }).click();
-  await page.getByText('Bill #1').waitFor({ timeout: 8000 });
+  await page.locator('main').getByText('Bill #1').waitFor({ timeout: 8000 });
   check('billing: bill #1 created and shown', await page.getByText('₹315.00').first().isVisible());
+  await page.screenshot({ path: shots + '/02b-bill.png', fullPage: true });
 
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download Bill PDF/ }).click()]);
   check('bill: PDF downloads as Bill-1.pdf', download.suggestedFilename() === 'Bill-1.pdf', download.suggestedFilename());
@@ -119,7 +125,7 @@ let browser;
   await page.getByText(/Review & Create Bill/).click();
   await page.getByLabel(/Customer name/).fill('Asha');
   await page.getByRole('button', { name: /Create Bill ·/ }).click();
-  await page.getByText('Bill #2').waitFor({ timeout: 8000 });
+  await page.locator('main').getByText('Bill #2').waitFor({ timeout: 8000 });
   check('billing: next bill is #2', true);
 
   // void bill #2
@@ -138,6 +144,7 @@ let browser;
   await plus('Chicken 65').click();
   await plus('Dal Makhani').click();
   await page.getByText('Saved', { exact: true }).waitFor({ timeout: 8000 });
+  await page.screenshot({ path: shots + '/03a-table-order.png' });
   const openActions = await actionsSince(mark);
   check('table: free table opens without fetching its order again', !openActions.includes('getOrder'), openActions);
   check('table: edits autosave once (debounced)', openActions.filter((a) => a === 'saveOrder').length === 1, openActions);
@@ -147,7 +154,7 @@ let browser;
   await page.getByText('Occupied').waitFor({ timeout: 8000 });
   const backActions = await actionsSince(mark);
   check('table: Back after an autosave sends no extra save', !backActions.includes('saveOrder'), backActions);
-  check('table: grid shows Table 2 occupied with ₹540.00', await page.getByText('₹540.00').isVisible());
+  check('table: grid shows Table 2 occupied with ₹540.00', await page.getByRole('button', { name: /^Table 2 Occupied/ }).getByText('₹540.00').isVisible());
   await page.screenshot({ path: shots + '/03-tables.png' });
 
   await page.waitForTimeout(600);
@@ -165,7 +172,7 @@ let browser;
   mark = (await backendLog()).length;
   // 280 + 260 + 45 = 585 + 14.63 + 14.63 = 614.26
   await page.getByRole('button', { name: /Finalize Bill · ₹614\.2/ }).click();
-  await page.getByText('Bill #3').waitFor({ timeout: 8000 });
+  await page.locator('main').getByText('Bill #3').waitFor({ timeout: 8000 });
   const finActions = await actionsSince(mark);
   check('table: finalize is one request, including the unsaved edit', finActions.length === 1 && finActions[0] === 'finalizeOrder', finActions);
   check('table: bill shows Table 2', await page.getByText(/Bill #3 · Table 2/).isVisible());
@@ -196,14 +203,14 @@ let browser;
   await page.getByText(/3 bills/).waitFor({ timeout: 8000 });
   check('history: voided bill appears with the toggle', await page.getByText('VOIDED', { exact: true }).isVisible());
   await page.screenshot({ path: shots + '/04-history.png' });
-  await page.getByText(/#1 · Ravi/).click();
-  await page.getByText('Bill #1').waitFor();
+  await page.getByRole('button', { name: /#1 Ravi/ }).click();
+  await page.locator('main').getByText('Bill #1').waitFor();
   await page.reload();
-  await page.getByText('Bill #1').waitFor({ timeout: 8000 });
+  await page.locator('main').getByText('Bill #1').waitFor({ timeout: 8000 });
   check('bill view: survives a reload', true);
   mark = (await backendLog()).length;
   await page.goto(APP + '/bill/2');
-  await page.getByText('Bill #2').waitFor({ timeout: 8000 });
+  await page.locator('main').getByText('Bill #2').waitFor({ timeout: 8000 });
   const bvActions = await actionsSince(mark);
   check('bill view: opened by link fetches just that bill', bvActions.join() === 'getBill' && (await page.getByText('Reason: Customer walked out').isVisible()), bvActions);
 
@@ -220,6 +227,7 @@ let browser;
   // ---------- menu ----------
   await page.goto(APP + '/menu');
   await page.getByText('Sweet Lassi').waitFor({ timeout: 8000 });
+  await page.screenshot({ path: shots + '/07-menu.png' });
   await page.getByRole('button', { name: /Add Dish/ }).click();
   await page.getByLabel(/Dish name/).fill('Masala Chai');
   await page.getByLabel(/Category/).selectOption('Beverage');
@@ -255,6 +263,7 @@ let browser;
   // ---------- settings ----------
   await page.goto(APP + '/settings');
   await page.getByLabel(/Restaurant name/).waitFor({ timeout: 8000 });
+  await page.screenshot({ path: shots + '/08-settings.png' });
   // Another device creates a bill while this form sits open.
   const tok = await page.evaluate(() => localStorage.getItem('idToken'));
   await fetch(`${BACKEND}/exec?action=createBill&idToken=${encodeURIComponent(tok)}&customerName=Other&items=${encodeURIComponent(JSON.stringify([{ dishId: 'x', name: 'Butter Naan', price: 45, qty: 1 }]))}&discount=0&paymentMethod=Cash`);

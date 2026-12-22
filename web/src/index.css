@@ -1,8 +1,49 @@
 @import "tailwindcss";
 
+/* ---------- Design tokens ----------
+   A dark "night service" theme: near-black navy base, glass panels, and a
+   warm sand accent as a glowing gradient. Numbers and headings use
+   Sora (geometric, techy); body text stays Inter for legibility. */
+@theme {
+  --font-sans: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Sora', 'Inter', system-ui, sans-serif;
+
+  --color-ink-950: rgb(var(--ink-950));
+  --color-ink-900: rgb(var(--ink-900));
+  --color-ink-850: rgb(var(--ink-850));
+  --color-ink-800: rgb(var(--ink-800));
+  --color-ink-700: rgb(var(--ink-700));
+
+  /* The accent palette comes from the --accent-* channels below, so it
+     can be swapped in one place (and live, by the dev palette picker). */
+  --color-brand-300: rgb(var(--accent-300));
+  --color-brand-400: rgb(var(--accent-400));
+  --color-brand-500: rgb(var(--accent-500));
+  --color-brand-600: rgb(var(--accent-600));
+  --color-glow: rgb(var(--accent-glow));
+}
+
+/* Accent palette as space-separated RGB channels, so any rule can use it
+   with its own opacity: rgb(var(--accent-500) / 0.4). The values here are
+   the default; lib/palettes.ts lists the alternatives. */
 :root {
-  --accent: #ea580c;
-  --accent-dark: #c2410c;
+  color-scheme: dark;
+  --accent-300: 236 224 200;
+  --accent-400: 214 194 156;
+  --accent-500: 188 166 124;
+  --accent-600: 156 134 96;
+  --accent-glow: 240 226 194;
+  /* Text on accent-coloured buttons: white for strong accents, near-black
+     for pale ones (lib/palettes.ts sets it per palette). */
+  --accent-ink: 12 15 22;
+  /* Glow strength multiplier for every accent glow/shadow (0 = none). */
+  --glow-k: 1;
+  /* Background tone (lib/palettes.ts BACKGROUNDS). */
+  --ink-950: 7 10 18;
+  --ink-900: 11 15 26;
+  --ink-850: 16 21 31;
+  --ink-800: 21 27 39;
+  --ink-700: 30 37 51;
 }
 
 * {
@@ -17,10 +58,11 @@ body,
 
 body {
   margin: 0;
-  font-family: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
-  background: #f3f4f6;
-  color: #1f2937;
+  font-family: var(--font-sans);
+  background: var(--color-ink-950);
+  color: #e2e8f0;
   overscroll-behavior-y: none;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Pinning the app's own root div (App.tsx/Login.tsx, via fixed+inset-0)
@@ -68,11 +110,167 @@ textarea {
   font-size: 16px !important;
 }
 
+/* Native date pickers' calendar icon is dark by default -- invisible on
+   the dark fields. */
+input[type='date']::-webkit-calendar-picker-indicator {
+  filter: invert(0.8);
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d1d5db;
+  background: #2a3242;
   border-radius: 999px;
+}
+
+/* ---------- Components ---------- */
+/* Bases other classes build on (only @utility classes can be @apply'd). */
+@utility glass {
+  @apply border border-white/[0.07] bg-white/[0.035] backdrop-blur-xl;
+}
+@utility card {
+  @apply glass rounded-2xl;
+}
+@utility btn {
+  @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100;
+}
+
+@layer components {
+  /* The app's backdrop: a soft orange aurora at the top fading into the
+     base, plus a faint grid for the "control panel" feel. */
+  .app-backdrop {
+    background:
+      radial-gradient(120% 60% at 50% -10%, rgb(var(--accent-500) / calc(0.18 * var(--glow-k))), transparent 60%),
+      radial-gradient(80% 40% at 100% 0%, rgb(var(--accent-glow) / calc(0.08 * var(--glow-k))), transparent 70%),
+      linear-gradient(rgb(255 255 255 / 0.025) 1px, transparent 1px) 0 0 / 100% 32px,
+      var(--color-ink-950);
+  }
+
+  .card-pad {
+    @apply card p-4;
+  }
+
+  .font-display {
+    font-family: var(--font-display);
+  }
+  .num {
+    font-family: var(--font-display);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Section headings: small, spaced caps with an accent tick. */
+  .eyebrow {
+    @apply flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400;
+  }
+  .eyebrow::before {
+    content: '';
+    @apply h-3 w-1 rounded-full bg-linear-to-b from-brand-400 to-glow;
+  }
+
+  .muted {
+    @apply text-slate-400;
+  }
+
+  /* Buttons -- every one at least 44px tall for thumbs. */
+  .btn-primary {
+    @apply btn bg-linear-to-r from-brand-600 via-brand-500 to-brand-400 text-[rgb(var(--accent-ink))] shadow-[0_8px_24px_-8px_rgb(var(--accent-500)/calc(0.7*var(--glow-k)))];
+  }
+  .btn-ghost {
+    @apply btn border border-white/10 bg-white/[0.05] text-slate-200 hover:bg-white/[0.08];
+  }
+  .btn-danger {
+    @apply btn border border-rose-500/30 bg-rose-500/10 text-rose-300 hover:bg-rose-500/15;
+  }
+  .btn-success {
+    @apply btn bg-linear-to-r from-emerald-600 to-emerald-400 text-white shadow-[0_8px_24px_-8px_rgb(16_185_129/0.6)];
+  }
+  .btn-icon {
+    @apply inline-flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] text-slate-300 transition active:scale-95 disabled:opacity-40;
+  }
+
+  /* Form fields */
+  .field-label {
+    @apply flex flex-col gap-1.5 text-xs font-medium text-slate-400;
+  }
+  .field {
+    @apply h-11 w-full min-w-0 rounded-xl border border-white/10 bg-ink-900/80 px-3 text-sm text-slate-100 placeholder:text-slate-500 transition outline-none focus:border-brand-500/70 focus:ring-4 focus:ring-brand-500/15 disabled:opacity-50;
+  }
+  select.field {
+    @apply appearance-none bg-[length:16px] bg-[right_0.75rem_center] bg-no-repeat pr-9;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  /* Filter chips (categories, quick date ranges, payment method) */
+  .chip {
+    @apply inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 text-xs font-semibold whitespace-nowrap text-slate-300 transition active:scale-95 disabled:opacity-40;
+  }
+  .chip-active {
+    @apply border-brand-500/60 bg-brand-500/15 text-brand-300 shadow-[0_0_16px_-4px_rgb(var(--accent-500)/calc(0.6*var(--glow-k)))];
+  }
+
+  /* Bottom sheets (checkout, dish form, void) */
+  .sheet-backdrop {
+    @apply fixed inset-0 z-30 flex items-end justify-center bg-black/60 backdrop-blur-sm;
+    animation: fade-in 160ms ease-out;
+  }
+  .sheet {
+    @apply relative max-h-[92%] w-full max-w-md overflow-y-auto rounded-t-3xl border border-b-0 border-white/10 bg-ink-850/95 p-5 pb-[max(env(safe-area-inset-bottom),1.25rem)] shadow-[0_-20px_60px_-20px_rgb(0_0_0/0.8)] backdrop-blur-2xl;
+    animation: sheet-up 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  .sheet::before {
+    content: '';
+    @apply mx-auto mb-4 block h-1 w-10 rounded-full bg-white/15;
+  }
+
+  .spinner {
+    @apply h-8 w-8 animate-spin rounded-full border-[3px] border-white/10 border-t-brand-500;
+  }
+
+  .skeleton {
+    @apply rounded-2xl bg-white/[0.04];
+    background-image: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.05), transparent);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s infinite;
+  }
+
+  .text-gradient {
+    @apply bg-linear-to-r from-brand-400 to-glow bg-clip-text text-transparent;
+  }
+
+  /* Sticky filter bars sit on the page background so list items scroll
+     cleanly underneath. */
+  .sticky-bar {
+    @apply sticky top-0 z-10 -mx-4 bg-ink-950/85 px-4 py-3 backdrop-blur-xl;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+}
+.animate-rise {
+  animation: rise 260ms ease-out both;
 }

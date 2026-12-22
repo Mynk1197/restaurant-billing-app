@@ -14,8 +14,8 @@ export default defineConfig({
         name: 'QuickTab',
         short_name: 'QuickTab',
         description: 'Bills, tables, WhatsApp — sorted.',
-        theme_color: '#ea580c',
-        background_color: '#ea580c',
+        theme_color: '#070a12',
+        background_color: '#070a12',
         display: 'standalone',
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
