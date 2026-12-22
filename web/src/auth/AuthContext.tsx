@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, type Staff } from '../api/api'
+import { api, isAuthError, type Staff } from '../api/api'
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string
 
@@ -79,7 +79,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           } catch (err) {
             console.error(err)
             localStorage.removeItem('idToken')
-            setLoginError('Sign-in failed: this Google account is not an authorized staff account.')
+            // Only blame the account when the backend actually said so --
+            // anything else (server unreachable, a script error) shows the
+            // real reason, so a backend outage doesn't look like a wrong
+            // email in the Staff sheet.
+            const message = err instanceof Error ? err.message : String(err)
+            setLoginError(
+              isAuthError(message)
+                ? 'Sign-in failed: this Google account is not an authorized staff account.'
+                : `Sign-in failed: ${message}`,
+            )
           } finally {
             setSigningIn(false)
           }

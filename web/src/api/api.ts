@@ -4,11 +4,18 @@ function getIdToken(): string | null {
   return localStorage.getItem('idToken')
 }
 
+export class ServerUnreachableError extends Error {
+  constructor() {
+    super(navigator.onLine ? "Couldn't reach the billing server. Please try again in a moment." : "You're offline.")
+    this.name = 'ServerUnreachableError'
+  }
+}
+
 // Google ID tokens expire ~1 hour after being issued, and the backend
 // re-verifies the token on every call -- these are the errors it returns
 // once that happens (or if the account was removed from the Staff sheet
 // mid-session). Distinct from business errors, which should surface as-is.
-function isAuthError(message: string): boolean {
+export function isAuthError(message: string): boolean {
   return (
     message.includes('Invalid Google token') ||
     message.includes('Missing idToken') ||
@@ -31,8 +38,19 @@ async function call<T>(action: string, params: Record<string, string> = {}): Pro
   // silently downgrade POST to GET (dropping the body) on that redirect,
   // so every call here uses GET with query params instead of a POST body.
   const query = new URLSearchParams({ action, idToken, ...params })
-  const res = await fetch(`${APPS_SCRIPT_URL}?${query.toString()}`)
-  const json = await res.json()
+  // When the Apps Script deployment itself is unreachable (e.g. Google
+  // refusing it with a 403 "You need access" page because the owner's
+  // authorization lapsed), the response is HTML with no CORS headers, so the
+  // fetch rejects or the body isn't JSON. Both get one clear, distinct error
+  // here instead of a raw TypeError/SyntaxError, so callers like Login can
+  // tell "can't reach the server" apart from "not an authorized account".
+  let json: { ok: boolean; data?: unknown; error?: string }
+  try {
+    const res = await fetch(`${APPS_SCRIPT_URL}?${query.toString()}`)
+    json = await res.json()
+  } catch {
+    throw new ServerUnreachableError()
+  }
   if (!json.ok) {
     const message = json.error || 'Request failed'
     if (action !== 'login' && isAuthError(message)) {
