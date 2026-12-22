@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { api, isAuthError, type Staff } from '../api/api'
+import { api, clearSession, isAuthError, type Staff } from '../api/api'
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string
 
@@ -78,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setStaff(result)
           } catch (err) {
             console.error(err)
-            localStorage.removeItem('idToken')
+            clearSession()
             // Only blame the account when the backend actually said so --
             // anything else (server unreachable, a script error) shows the
             // real reason, so a backend outage doesn't look like a wrong
@@ -101,8 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const signOut = () => {
-    localStorage.removeItem('idToken')
-    localStorage.removeItem('staff')
+    clearSession()
     // Google's Identity Services button ties its internal state to the
     // credential already used in this page load, so re-rendering it into
     // a fresh div after sign-out often stays blank. A full reload gives

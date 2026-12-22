@@ -30,3 +30,17 @@ export function toWhatsAppNumber(phone: string | number): string {
   const digits = digitsOnly(phone)
   return digits.length === 10 ? `91${digits}` : digits
 }
+
+// Today's date (yyyy-MM-dd) on this device's calendar -- the restaurant's
+// own (IST) day, matching how the backend files bills. new
+// Date().toISOString() would give the UTC date, which is still yesterday
+// until 05:30 IST.
+export function todayStr(): string {
+  const d = new Date()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+export function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback
+}

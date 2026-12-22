@@ -7,12 +7,13 @@ import { useDishesAndSettings } from '../hooks/useDishesAndSettings'
 import { formatCurrency } from '../lib/format'
 import Banner from '../components/Banner'
 import DishGrid from '../components/DishGrid'
+import LoadError from '../components/LoadError'
 
 const PAYMENT_METHODS = ['Cash', 'Card', 'UPI']
 
 export default function Billing() {
   const navigate = useNavigate()
-  const { dishes, settings, loading } = useDishesAndSettings()
+  const { dishes, settings, loading, error: loadError, reload } = useDishesAndSettings()
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [cart, setCart] = useState<Record<string, number>>({})
@@ -96,6 +97,7 @@ export default function Billing() {
   return (
     <div className={`flex flex-col gap-4 px-4 py-4 ${lineItems.length > 0 ? 'pb-24' : ''}`}>
       {error && !showCheckout && <Banner tone="error">{error}</Banner>}
+      {loadError && <LoadError message={loadError} onRetry={reload} />}
 
       <DishGrid
         dishes={dishes}

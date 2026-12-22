@@ -1,15 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useNavigationType } from 'react-router-dom'
 import { api, type Bill } from '../api/api'
-import { formatCurrency, formatDateTime } from '../lib/format'
+import { errorMessage, formatCurrency, formatDateTime, todayStr } from '../lib/format'
 import { IconSearch } from '../components/icons'
 import Banner from '../components/Banner'
+import LoadError from '../components/LoadError'
 
 const MAX_RANGE_DAYS = 7
-
-function todayStr() {
-  return new Date().toISOString().slice(0, 10)
-}
 
 function daysBetween(from: string, to: string): number {
   const msPerDay = 24 * 60 * 60 * 1000
@@ -42,6 +39,8 @@ export default function History() {
   const [dateTo, setDateTo] = useState(isReturningToPage ? savedFilters.dateTo : todayStr())
   const [bills, setBills] = useState<Bill[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [showVoided, setShowVoided] = useState(isReturningToPage ? savedFilters.showVoided : false)
 
   const rangeDays = daysBetween(dateFrom, dateTo)
@@ -59,20 +58,44 @@ export default function History() {
     savedFilters.showVoided = showVoided
   }, [search, dateFrom, dateTo, showVoided])
 
+  // Fetches only when the date range or the voided toggle changes. Search
+  // filters the bills already loaded for that range, so typing is instant
+  // instead of a ~2s round trip per keystroke.
   useEffect(() => {
     if (rangeError) {
       setBills([])
       setLoading(false)
       return
     }
+    let cancelled = false
     const timeout = setTimeout(async () => {
       setLoading(true)
-      const results = await api.getBills(search, dateFrom, dateTo, showVoided)
-      setBills(results)
-      setLoading(false)
+      setLoadError(null)
+      try {
+        const results = await api.getBills(dateFrom, dateTo, showVoided)
+        if (!cancelled) setBills(results)
+      } catch (err) {
+        if (!cancelled) {
+          setBills([])
+          setLoadError(errorMessage(err, "Couldn't load bills."))
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
+      }
     }, 300)
-    return () => clearTimeout(timeout)
-  }, [search, dateFrom, dateTo, rangeError, showVoided])
+    return () => {
+      cancelled = true
+      clearTimeout(timeout)
+    }
+  }, [dateFrom, dateTo, rangeError, showVoided, attempt])
+
+  const visibleBills = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return bills
+    return bills.filter((b) =>
+      `${b.customerName} ${b.customerPhone} ${b.billNo}`.toLowerCase().includes(q),
+    )
+  }, [bills, search])
 
   return (
     <div className="px-4 py-4">
@@ -122,23 +145,34 @@ export default function History() {
         Include voided bills
       </label>
 
-      {!rangeError && (
+      {loadError && (
+        <LoadError
+          message={loadError}
+          onRetry={() => {
+            setLoadError(null)
+            setLoading(true)
+            setAttempt((n) => n + 1)
+          }}
+        />
+      )}
+
+      {!rangeError && !loadError && (
         <div className="mb-3 flex items-center justify-between">
           <p className="text-xs font-semibold text-gray-500">
-            {loading ? 'Loading…' : `${bills.length} bill${bills.length === 1 ? '' : 's'}`}
+            {loading ? 'Loading…' : `${visibleBills.length} bill${visibleBills.length === 1 ? '' : 's'}`}
           </p>
-          {!loading && bills.length > 0 && (
+          {!loading && visibleBills.length > 0 && (
             <p className="text-xs font-bold text-gray-800">
-              Total: {formatCurrency(bills.filter((b) => b.status !== 'Voided').reduce((sum, b) => sum + b.total, 0))}
+              Total: {formatCurrency(visibleBills.filter((b) => b.status !== 'Voided').reduce((sum, b) => sum + b.total, 0))}
             </p>
           )}
         </div>
       )}
 
-      {!loading && !rangeError && bills.length === 0 && <p className="text-center text-sm text-gray-400">No bills found.</p>}
+      {!loading && !rangeError && !loadError && visibleBills.length === 0 && <p className="text-center text-sm text-gray-400">No bills found.</p>}
 
       <div className="flex flex-col gap-2">
-        {bills.map((bill) => (
+        {visibleBills.map((bill) => (
           <button
             key={bill.billNo}
             onClick={() => navigate(`/bill/${bill.billNo}`, { state: { bill } })}

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { api, type Bill } from '../api/api'
-import { formatCurrency, formatDateTime } from '../lib/format'
+import { errorMessage, formatCurrency, formatDateTime } from '../lib/format'
 import { openWhatsAppChat, downloadBillPdf } from '../lib/receipt'
 import { IconWhatsApp, IconDownload, IconCheck, IconArrowLeft } from '../components/icons'
 import Banner from '../components/Banner'
+import LoadError from '../components/LoadError'
 
 export default function BillView() {
   const { billNo } = useParams()
@@ -23,16 +24,31 @@ export default function BillView() {
   // bill. Only affects where this WhatsApp chat opens, not the saved record.
   const [phone, setPhone] = useState(bill?.customerPhone ? String(bill.customerPhone) : '')
 
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+
+  // Only when opened without the bill in hand (a reload, or a link) --
+  // fetched directly by number.
   useEffect(() => {
     if (bill || !billNo) return
+    let cancelled = false
     ;(async () => {
-      const bills = await api.getBills(billNo)
-      const found = bills.find((b) => String(b.billNo) === billNo)
-      setBill(found ?? null)
-      setPhone(found?.customerPhone ? String(found.customerPhone) : '')
-      setLoading(false)
+      try {
+        const found = await api.getBill(billNo)
+        if (cancelled) return
+        setBill(found)
+        setPhone(found?.customerPhone ? String(found.customerPhone) : '')
+        setLoadError(null)
+        setLoading(false)
+      } catch (err) {
+        if (!cancelled) setLoadError(errorMessage(err, "Couldn't load this bill."))
+      }
     })()
-  }, [bill, billNo])
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [billNo, loadAttempt])
 
   // Whoever navigated here can say where "done" should lead (Billing after
   // a walk-in bill, Tables after finalizing a table order) via this state --
@@ -54,7 +70,17 @@ export default function BillView() {
     return (
       <div className="px-4 py-4">
         {backButton}
-        <p className="py-8 text-center text-sm text-gray-400">Loading bill…</p>
+        {loadError ? (
+          <LoadError
+            message={loadError}
+            onRetry={() => {
+              setLoadError(null)
+              setLoadAttempt((n) => n + 1)
+            }}
+          />
+        ) : (
+          <p className="py-8 text-center text-sm text-gray-400">Loading bill…</p>
+        )}
       </div>
     )
   }

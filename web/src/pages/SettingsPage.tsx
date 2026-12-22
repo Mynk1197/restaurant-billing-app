@@ -1,16 +1,32 @@
 import { useEffect, useState } from 'react'
 import { api, type Settings } from '../api/api'
 import Banner from '../components/Banner'
+import LoadError from '../components/LoadError'
+import { cacheSettings } from '../hooks/useDishesAndSettings'
+import { errorMessage } from '../lib/format'
 
 export default function SettingsPage() {
   const [form, setForm] = useState<Settings | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    api.getSettings().then(setForm)
-  }, [])
+    let cancelled = false
+    api
+      .getSettings()
+      .then((s) => {
+        if (!cancelled) setForm(s)
+      })
+      .catch((err) => {
+        if (!cancelled) setLoadError(errorMessage(err, "Couldn't load settings."))
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [attempt])
 
   function update(fields: Partial<Settings>) {
     setForm((prev) => (prev ? { ...prev, ...fields } : prev))
@@ -40,8 +56,13 @@ export default function SettingsPage() {
     setError(null)
     setSaved(false)
     try {
-      const updated = await api.saveSettings(form)
+      // Everything but NextBillNumber: this form was loaded a while ago, and
+      // sending its copy of the bill counter back would rewind it.
+      const { NextBillNumber: _ignored, ...editable } = form
+      void _ignored
+      const updated = await api.saveSettings(editable)
       setForm(updated)
+      cacheSettings(updated)
       setSaved(true)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save settings.')
@@ -50,7 +71,21 @@ export default function SettingsPage() {
     }
   }
 
-  if (!form) return <p className="px-4 py-8 text-center text-sm text-gray-400">Loading…</p>
+  if (!form) {
+    return loadError ? (
+      <div className="px-4 py-4">
+        <LoadError
+          message={loadError}
+          onRetry={() => {
+            setLoadError(null)
+            setAttempt((n) => n + 1)
+          }}
+        />
+      </div>
+    ) : (
+      <p className="px-4 py-8 text-center text-sm text-gray-400">Loading…</p>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-3 px-4 py-4">

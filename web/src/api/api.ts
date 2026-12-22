@@ -1,7 +1,20 @@
 const APPS_SCRIPT_URL = import.meta.env.VITE_APPS_SCRIPT_URL as string
 
-function getIdToken(): string | null {
-  return localStorage.getItem('idToken')
+// What every call authenticates with: the backend's own 30-day session
+// token, which login hands back in exchange for the Google sign-in token.
+// (Google's own token lasts only ~1 hour, which used to sign staff out
+// every hour.) Stored under the same key the Google token used to be, so a
+// device still signed in from before keeps working until that token
+// expires, then signs in once more and gets a session token.
+const TOKEN_KEY = 'idToken'
+
+function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY)
+}
+
+export function clearSession() {
+  localStorage.removeItem(TOKEN_KEY)
+  localStorage.removeItem('staff')
 }
 
 export class ServerUnreachableError extends Error {
@@ -11,27 +24,27 @@ export class ServerUnreachableError extends Error {
   }
 }
 
-// Google ID tokens expire ~1 hour after being issued, and the backend
-// re-verifies the token on every call -- these are the errors it returns
-// once that happens (or if the account was removed from the Staff sheet
-// mid-session). Distinct from business errors, which should surface as-is.
+// The errors the backend returns when the token is no good any more (a
+// session past its 30 days, an old Google token past its hour) or the
+// account was removed from the Staff sheet mid-session. Distinct from
+// business errors, which should surface as-is.
 export function isAuthError(message: string): boolean {
   return (
     message.includes('Invalid Google token') ||
     message.includes('Missing idToken') ||
     message.includes('Not authorized') ||
-    message.includes('Email not verified')
+    message.includes('Email not verified') ||
+    message.includes('Session expired') ||
+    message.includes('Invalid session')
   )
 }
 
 function forceReauth() {
-  localStorage.removeItem('idToken')
-  localStorage.removeItem('staff')
+  clearSession()
   window.location.reload()
 }
 
-async function call<T>(action: string, params: Record<string, string> = {}): Promise<T> {
-  const idToken = getIdToken()
+async function call<T>(action: string, params: Record<string, string> = {}, idToken = getToken()): Promise<T> {
   if (!idToken) throw new Error('Not signed in')
   // Apps Script web app responses are served via a redirect to a
   // googleusercontent.com echo URL that only accepts GET; browsers
@@ -135,19 +148,52 @@ export interface Reports {
   byItem: { name: string; qty: number; amount: number }[]
 }
 
+export type CartItem = { dishId: string; name: string; category: string; price: number; qty: number }
+
+// A table's order exactly as it stands on screen -- what autosave stores
+// and what finalizing bills.
+export interface OrderPayload {
+  orderId?: string
+  tableNumber: string
+  customerName: string
+  customerPhone: string
+  paymentMethod: string
+  discount: number
+  items: CartItem[]
+}
+
+function orderParams(payload: OrderPayload): Record<string, string> {
+  return {
+    orderId: payload.orderId ?? '',
+    tableNumber: payload.tableNumber,
+    customerName: payload.customerName,
+    customerPhone: payload.customerPhone,
+    paymentMethod: payload.paymentMethod,
+    discount: String(payload.discount),
+    items: JSON.stringify(payload.items),
+  }
+}
+
 export const api = {
-  login: (idToken: string) => {
-    localStorage.setItem('idToken', idToken)
-    return call<Staff>('login')
+  // Signs in with the Google token, then keeps the session token the
+  // backend returns for every later call.
+  login: async (googleIdToken: string) => {
+    const result = await call<Staff & { sessionToken?: string }>('login', {}, googleIdToken)
+    localStorage.setItem(TOKEN_KEY, result.sessionToken ?? googleIdToken)
+    return { name: result.name, email: result.email }
   },
   getDishes: (activeOnly = false) => call<Dish[]>('getDishes', { activeOnly: String(activeOnly) }),
-  saveDish: (dish: Partial<Dish>) => call<{ id: string }>('saveDish', { dish: JSON.stringify(dish) }),
+  // Billing and table screens need both; one request instead of two.
+  getMenuAndSettings: () => call<{ dishes: Dish[]; settings: Settings }>('getMenuAndSettings'),
+  saveDish: (dish: Partial<Dish>) => call<{ id: string; dish: Dish }>('saveDish', { dish: JSON.stringify(dish) }),
   getSettings: () => call<Settings>('getSettings'),
-  saveSettings: (settings: Partial<Settings>) => call<Settings>('saveSettings', { settings: JSON.stringify(settings) }),
+  // NextBillNumber is never sent: the backend owns the bill counter.
+  saveSettings: (settings: Partial<Omit<Settings, 'NextBillNumber'>>) =>
+    call<Settings>('saveSettings', { settings: JSON.stringify(settings) }),
   createBill: (payload: {
     customerName: string
     customerPhone: string
-    items: { dishId: string; name: string; category: string; price: number; qty: number }[]
+    items: CartItem[]
     discount: number
     paymentMethod: string
   }) =>
@@ -158,35 +204,22 @@ export const api = {
       discount: String(payload.discount),
       paymentMethod: payload.paymentMethod,
     }),
-  getBills: (search = '', dateFrom = '', dateTo = '', includeVoided = false) =>
-    call<Bill[]>('getBills', { search, dateFrom, dateTo, includeVoided: String(includeVoided) }),
+  getBills: (dateFrom: string, dateTo: string, includeVoided = false) =>
+    call<Bill[]>('getBills', { dateFrom, dateTo, includeVoided: String(includeVoided) }),
+  getBill: (billNo: string) => call<Bill | null>('getBill', { billNo }),
   getReports: (dateFrom: string, dateTo: string) => call<Reports>('getReports', { dateFrom, dateTo }),
   voidBill: (billNo: number, reason: string) =>
     call<{ billNo: string; status: string; voidReason: string; voidedAt: string }>('voidBill', {
       billNo: String(billNo),
       reason,
     }),
-  getOpenOrders: () => call<Order[]>('getOpenOrders'),
+  // The Tables grid: table count and every open order, in one request.
+  getTables: () => call<{ tableCount: number; orders: Order[] }>('getTables'),
   getOrder: (idOrTable: { orderId?: string; tableNumber?: string }) =>
     call<Order | null>('getOrder', { orderId: idOrTable.orderId ?? '', tableNumber: idOrTable.tableNumber ?? '' }),
-  saveOrder: (payload: {
-    orderId?: string
-    tableNumber: string
-    customerName: string
-    customerPhone: string
-    paymentMethod: string
-    discount: number
-    items: { dishId: string; name: string; category: string; price: number; qty: number }[]
-  }) =>
-    call<{ orderId: string }>('saveOrder', {
-      orderId: payload.orderId ?? '',
-      tableNumber: payload.tableNumber,
-      customerName: payload.customerName,
-      customerPhone: payload.customerPhone,
-      paymentMethod: payload.paymentMethod,
-      discount: String(payload.discount),
-      items: JSON.stringify(payload.items),
-    }),
+  saveOrder: (payload: OrderPayload) => call<{ orderId: string }>('saveOrder', orderParams(payload)),
   cancelOrder: (orderId: string) => call<{ ok: boolean }>('cancelOrder', { orderId }),
-  finalizeOrder: (orderId: string) => call<Bill>('finalizeOrder', { orderId }),
+  // Bills the order as shown on screen and frees the table, in one request
+  // -- no separate "save latest edits" first.
+  finalizeOrder: (payload: OrderPayload) => call<Bill>('finalizeOrder', orderParams(payload)),
 }

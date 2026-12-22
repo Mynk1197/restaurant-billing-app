@@ -1,17 +1,16 @@
 import { useEffect, useState } from 'react'
 import { api, type Reports as ReportsData } from '../api/api'
-import { formatCurrency } from '../lib/format'
+import { errorMessage, formatCurrency, todayStr } from '../lib/format'
 import Banner from '../components/Banner'
-
-function todayStr() {
-  return new Date().toISOString().slice(0, 10)
-}
+import LoadError from '../components/LoadError'
 
 export default function Reports() {
   const [dateFrom, setDateFrom] = useState(todayStr())
   const [dateTo, setDateTo] = useState(todayStr())
   const [data, setData] = useState<ReportsData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   const rangeError = dateFrom > dateTo ? "'From' date must be before 'To' date." : null
 
@@ -21,12 +20,27 @@ export default function Reports() {
       setLoading(false)
       return
     }
+    let cancelled = false
     setLoading(true)
-    api.getReports(dateFrom, dateTo).then((res) => {
-      setData(res)
-      setLoading(false)
-    })
-  }, [dateFrom, dateTo, rangeError])
+    setLoadError(null)
+    api
+      .getReports(dateFrom, dateTo)
+      .then((res) => {
+        if (!cancelled) setData(res)
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setData(null)
+          setLoadError(errorMessage(err, "Couldn't load reports."))
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [dateFrom, dateTo, rangeError, attempt])
 
   return (
     <div className="flex flex-col gap-4 px-4 py-4">
@@ -49,6 +63,15 @@ export default function Reports() {
 
       {rangeError && <Banner tone="error">{rangeError}</Banner>}
       {!rangeError && loading && <p className="text-center text-sm text-gray-400">Loading…</p>}
+      {loadError && (
+        <LoadError
+          message={loadError}
+          onRetry={() => {
+            setLoadError(null)
+            setAttempt((n) => n + 1)
+          }}
+        />
+      )}
 
       {data && (
         <>

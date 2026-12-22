@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, type Dish } from '../api/api'
-import { formatCurrency } from '../lib/format'
+import { errorMessage, formatCurrency } from '../lib/format'
+import { cacheActiveDishes } from '../hooks/useDishesAndSettings'
+import LoadError from '../components/LoadError'
 import { IconPlus, IconEdit, IconSearch } from '../components/icons'
 import Banner from '../components/Banner'
 import { CATEGORY_OPTIONS } from '../lib/categories'
@@ -16,12 +18,33 @@ export default function Menu() {
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
+  const [loadError, setLoadError] = useState<string | null>(null)
+  // Errors from the inline Active toggle (the form has its own banner).
+  const [listError, setListError] = useState<string | null>(null)
 
   async function load() {
     setLoading(true)
-    const all = await api.getDishes(false)
-    setDishes(all)
-    setLoading(false)
+    setLoadError(null)
+    try {
+      const all = await api.getDishes(false)
+      setDishes(all)
+      cacheActiveDishes(all)
+    } catch (err) {
+      setLoadError(errorMessage(err, "Couldn't load the menu."))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Puts the dish the server just saved into the list (and into the
+  // Billing screen's offline copy) instead of re-fetching every dish --
+  // one round trip per save instead of two.
+  // (The list can't change underneath this: every control is disabled
+  // while a save is in flight.)
+  function applySaved(saved: Dish) {
+    const next = dishes.some((d) => d.Id === saved.Id) ? dishes.map((d) => (d.Id === saved.Id ? saved : d)) : [...dishes, saved]
+    setDishes(next)
+    cacheActiveDishes(next)
   }
 
   useEffect(() => {
@@ -80,15 +103,17 @@ export default function Menu() {
     setError(null)
     setSaving(true)
     try {
-      await api.saveDish({
+      const result = await api.saveDish({
         Id: form.Id || undefined,
-        Name: form.Name,
+        Name: form.Name.trim(),
         Category: form.Category,
         Price: Number(form.Price),
         Active: form.Active,
       })
+      applySaved(result.dish)
       setShowForm(false)
-      await load()
+    } catch (err) {
+      setError(errorMessage(err, "Couldn't save the dish."))
     } finally {
       setSaving(false)
     }
@@ -96,9 +121,12 @@ export default function Menu() {
 
   async function toggleActive(dish: Dish) {
     setSaving(true)
+    setListError(null)
     try {
-      await api.saveDish({ Id: dish.Id, Active: dish.Active === 'Y' ? 'N' : 'Y' })
-      await load()
+      const result = await api.saveDish({ Id: dish.Id, Active: dish.Active === 'Y' ? 'N' : 'Y' })
+      applySaved(result.dish)
+    } catch (err) {
+      setListError(errorMessage(err, "Couldn't update the dish."))
     } finally {
       setSaving(false)
     }
@@ -146,7 +174,13 @@ export default function Menu() {
       </div>
 
       {loading && <p className="text-center text-sm text-gray-400">Loading…</p>}
-      {!loading && categories.length === 0 && <p className="text-center text-sm text-gray-400">No dishes match.</p>}
+      {loadError && <LoadError message={loadError} onRetry={load} />}
+      {listError && (
+        <div className="mb-3">
+          <Banner tone="error">{listError}</Banner>
+        </div>
+      )}
+      {!loading && !loadError && categories.length === 0 && <p className="text-center text-sm text-gray-400">No dishes match.</p>}
 
       {categories.map(([category, items]) => (
         <div key={category} className="mb-4">
