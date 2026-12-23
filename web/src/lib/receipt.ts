@@ -16,6 +16,21 @@ function registerReceiptFont(doc: jsPDF) {
   doc.addFont('NotoSans-Bold.ttf', 'NotoSans', 'bold')
 }
 
+// The bundled Noto Sans is a subset: basic Latin plus ₹. A character it
+// lacks doesn't just go missing -- jsPDF drops the rest of that text run
+// with it (e.g. "2 × ₹280" printed as "2"). Typed fields (names, address)
+// commonly pick up a few such characters from phone keyboards, so those
+// are mapped to plain equivalents before drawing.
+const PLAIN: Record<string, string> = {
+  '×': 'x', '–': '-', '—': '-', '−': '-', '·': '|', '•': '|',
+  '‘': "'", '’': "'", '“': '"', '”': '"', '…': '...',
+  '\u00a0': ' ', // no-break space
+  '\u202f': ' ', // narrow no-break space (some locales put it before "pm")
+}
+function plain(value: unknown): string {
+  return String(value ?? '').replace(/[×–—−·•‘’“”…\u00a0\u202f]/g, (c) => PLAIN[c] ?? c)
+}
+
 // Groups by category, sorted by CATEGORY_OPTIONS' fixed order (matching
 // Menu and Billing) rather than the order items happened to be added to the
 // cart -- any category not in that list (e.g. leftover free-text from
@@ -40,123 +55,158 @@ function groupByCategory(items: Bill['items']): { category: string; items: Bill[
   return order.map((category) => ({ category, items: groups.get(category)! }))
 }
 
-export function buildReceiptPdf(bill: Bill): jsPDF {
-  const doc = new jsPDF({ unit: 'pt', format: [300, 460 + bill.items.length * 16] })
-  registerReceiptFont(doc)
-  const width = doc.internal.pageSize.getWidth()
-  const center = width / 2
-  const margin = 16
-  const colQty = width - 150
-  const colPrice = width - 96
-  const colSub = width - margin
-  let y = 24
+// ---- Receipt layout ("C · Receipt") ----
+// An 80 mm slip (the standard thermal-printer width, so it also prints
+// cleanly): monogram, centred name, label/value details, items grouped by
+// category with "qty x rate" under each, the GST breakdown, and the total
+// in a tinted box. Colours are the app's sand accent, kept light so the
+// slip still reads in black-and-white print.
 
-  // Settings/bill fields that look numeric (e.g. a phone number typed as
-  // digits) come back from Google Sheets as actual JS numbers, not strings —
-  // jsPDF's text() throws if given anything but a string, so every value it
-  // renders is coerced here rather than trusted to already be a string.
-  doc.setFont('NotoSans', 'bold')
-  doc.setFontSize(14)
-  doc.text('WELCOME!!!', center, y, { align: 'center' })
-  y += 16
+type RGB = [number, number, number]
+const INK: RGB = [17, 20, 28]
+const TEXT: RGB = [55, 60, 72]
+const MUTED: RGB = [120, 126, 138]
+const RULE: RGB = [168, 172, 182]
+const SAND: RGB = [156, 134, 96]
+const SAND_DEEP: RGB = [120, 100, 66]
+const SAND_LIGHT: RGB = [214, 194, 156]
+const SAND_TINT: RGB = [246, 241, 232]
 
-  doc.setFontSize(12)
-  doc.text(String(bill.restaurantName || 'Restaurant'), center, y, { align: 'center' })
-  y += 14
+const PAGE_WIDTH = 228 // pt, = 80 mm
+const MARGIN = 16
 
-  doc.setFont('NotoSans', 'normal')
-  doc.setFontSize(8)
+interface TextOpts {
+  size: number
+  bold?: boolean
+  color?: RGB
+  align?: 'left' | 'center' | 'right'
+  space?: number
+}
+
+function drawText(doc: jsPDF, text: string | string[], x: number, y: number, o: TextOpts) {
+  doc.setFont('NotoSans', o.bold ? 'bold' : 'normal')
+  doc.setFontSize(o.size)
+  doc.setTextColor(...(o.color ?? TEXT))
+  doc.setCharSpace(o.space ?? 0)
+  doc.text(text, x, y, { align: o.align ?? 'left' })
+  doc.setCharSpace(0)
+}
+
+// Wraps text to maxWidth at the given size and returns its lines, so the
+// caller can advance by however many lines it actually took (a long dish
+// name or address used to overlap the next row).
+function wrap(doc: jsPDF, text: string, maxWidth: number, o: TextOpts): string[] {
+  doc.setFont('NotoSans', o.bold ? 'bold' : 'normal')
+  doc.setFontSize(o.size)
+  return doc.splitTextToSize(plain(text), maxWidth) as string[]
+}
+
+function dashedRule(doc: jsPDF, y: number, width: number) {
+  doc.setDrawColor(...RULE)
+  doc.setLineWidth(0.6)
+  doc.setLineDashPattern([2, 2], 0)
+  doc.line(MARGIN, y, width - MARGIN, y)
+  doc.setLineDashPattern([], 0)
+}
+
+// Draws the whole receipt onto doc and returns the height it used.
+function drawReceipt(doc: jsPDF, bill: Bill): number {
+  const W = PAGE_WIDTH
+  const inner = W - MARGIN * 2
+  const money = (n: number) => formatCurrency(Number(n) || 0)
+  const name = plain(bill.restaurantName || 'Restaurant')
+  let y = 30
+
+  // Monogram + name + contact
+  doc.setFillColor(...INK)
+  doc.circle(W / 2, y, 11, 'F')
+  drawText(doc, name.trim().charAt(0).toUpperCase() || 'R', W / 2, y + 4, { size: 11, bold: true, color: SAND_LIGHT, align: 'center' })
+  y += 28
+  const nameOpts: TextOpts = { size: 11.5, bold: true, color: INK, align: 'center', space: 1 }
+  const nameLines = wrap(doc, name.toUpperCase(), inner, nameOpts)
+  drawText(doc, nameLines, W / 2, y, nameOpts)
+  y += 12 * nameLines.length
+  const contactOpts: TextOpts = { size: 6.8, color: MUTED, align: 'center' }
   if (bill.address) {
-    doc.text(String(bill.address), center, y, { align: 'center', maxWidth: width - margin * 2 })
-    y += 11
+    const lines = wrap(doc, bill.address, inner, contactOpts)
+    drawText(doc, lines, W / 2, y, contactOpts)
+    y += 9 * lines.length
   }
   if (bill.phone) {
-    doc.text(String(bill.phone), center, y, { align: 'center' })
+    drawText(doc, `+91 ${plain(bill.phone)}`, W / 2, y, contactOpts)
+    y += 9
+  }
+
+  // Bill details
+  y += 10
+  dashedRule(doc, y, W)
+  y += 14
+  const detail = (label: string, value: string) => {
+    drawText(doc, label, MARGIN, y, { size: 7, color: MUTED })
+    drawText(doc, value, W - MARGIN, y, { size: 7, bold: true, color: INK, align: 'right' })
     y += 11
   }
+  detail('Bill no.', `#${bill.billNo}`)
+  detail('Date', plain(`${formatDateOnly(bill.dateTime)}, ${formatTimeOnly(bill.dateTime)}`))
+  if (bill.tableNumber) detail('Table', plain(bill.tableNumber))
+  if (bill.customerName) detail('Customer', plain(bill.customerName))
+  y += 3
+  dashedRule(doc, y, W)
+  y += 16
 
-  y += 4
-  doc.line(margin, y, width - margin, y)
-  y += 14
-
-  doc.setFont('NotoSans', 'bold')
-  doc.setFontSize(9)
-  doc.text('Original Receipt', center, y, { align: 'center' })
-  y += 14
-  doc.line(margin, y - 8, width - margin, y - 8)
-
-  doc.setFont('NotoSans', 'normal')
-  doc.setFontSize(8.5)
-  doc.text(`Date : ${formatDateOnly(bill.dateTime)}`, margin, y)
-  doc.text(`Time : ${formatTimeOnly(bill.dateTime)}`, width - margin, y, { align: 'right' })
-  y += 12
-  if (bill.customerName) {
-    doc.text(`Customer : ${String(bill.customerName)}`, margin, y)
-    y += 12
-  }
-  doc.text(`Receipt No.: ${bill.billNo}`, margin, y)
-  if (bill.tableNumber) {
-    doc.text(`Table : ${String(bill.tableNumber)}`, width - margin, y, { align: 'right' })
-  }
-  y += 12
-
-  y += 2
-  doc.line(margin, y, width - margin, y)
-  y += 14
-
-  doc.setFont('NotoSans', 'bold')
-  doc.setFontSize(8)
-  doc.text('Description', margin, y)
-  doc.text('Qty', colQty, y, { align: 'right' })
-  doc.text('Price', colPrice, y, { align: 'right' })
-  doc.text('Subtotal', colSub, y, { align: 'right' })
-  y += 12
-
+  // Items, by category
+  const itemOpts: TextOpts = { size: 7.8, color: INK }
   groupByCategory(bill.items).forEach(({ category, items }) => {
-    doc.setFont('NotoSans', 'bold')
-    doc.setFontSize(8.5)
-    doc.text(category.toUpperCase(), margin, y)
-    y += 13
-
-    doc.setFont('NotoSans', 'normal')
-    doc.setFontSize(8)
+    drawText(doc, plain(category).toUpperCase(), W / 2, y, { size: 5.8, bold: true, color: SAND, align: 'center', space: 1 })
+    y += 12
     items.forEach((item) => {
-      doc.text(String(item.name), margin, y, { maxWidth: colQty - margin - 6 })
-      doc.text(String(item.qty), colQty, y, { align: 'right' })
-      doc.text(formatCurrency(item.price), colPrice, y, { align: 'right' })
-      doc.text(formatCurrency(item.lineTotal), colSub, y, { align: 'right' })
+      const lines = wrap(doc, item.name, inner - 56, itemOpts)
+      drawText(doc, lines, MARGIN, y, itemOpts)
+      drawText(doc, money(item.lineTotal), W - MARGIN, y, { ...itemOpts, align: 'right' })
+      y += 9.5 * lines.length
+      drawText(doc, `${item.qty} x ${money(item.price)}`, MARGIN, y, { size: 6.3, color: MUTED })
       y += 13
     })
   })
 
-  y += 2
-  doc.line(margin, y, width - margin, y)
+  // Subtotal, discount, GST
+  dashedRule(doc, y, W)
   y += 14
-
-  const row = (label: string, value: string, bold = false) => {
-    doc.setFont('NotoSans', bold ? 'bold' : 'normal')
-    doc.text(label, margin, y)
-    doc.text(value, width - margin, y, { align: 'right' })
-    y += 13
+  const line = (label: string, value: string) => {
+    drawText(doc, label, MARGIN, y, { size: 7, color: MUTED })
+    drawText(doc, value, W - MARGIN, y, { size: 7, color: TEXT, align: 'right' })
+    y += 11
   }
-  row('Sub Total :', formatCurrency(bill.subtotal))
-  if (bill.discount > 0) row('Discount :', `-${formatCurrency(bill.discount)}`)
-  row(`CGST : ${bill.cgstRate ?? ''}%`.replace(' : %', ' :'), formatCurrency(bill.cgst))
-  row(`SGST : ${bill.sgstRate ?? ''}%`.replace(' : %', ' :'), formatCurrency(bill.sgst))
-  y += 2
-  doc.line(margin, y, width - margin, y)
-  y += 14
-  row('Total :', formatCurrency(bill.total), true)
-  y += 4
-  row('Mode :', String(bill.paymentMethod))
+  line('Subtotal', money(bill.subtotal))
+  if (bill.discount > 0) line('Discount', `- ${money(bill.discount)}`)
+  line(bill.cgstRate !== undefined ? `CGST ${bill.cgstRate}%` : 'CGST', money(bill.cgst))
+  line(bill.sgstRate !== undefined ? `SGST ${bill.sgstRate}%` : 'SGST', money(bill.sgst))
 
-  y += 8
-  doc.line(margin, y, width - margin, y)
-  y += 14
-  doc.setFont('NotoSans', 'normal')
-  doc.setFontSize(8)
-  doc.text('Thank you, visit again!', center, y, { align: 'center' })
+  // Total
+  y += 6
+  doc.setFillColor(...SAND_TINT)
+  doc.roundedRect(MARGIN, y, inner, 50, 6, 6, 'F')
+  drawText(doc, 'TOTAL', W / 2, y + 15, { size: 6, bold: true, color: SAND_DEEP, align: 'center', space: 1.6 })
+  drawText(doc, money(bill.total), W / 2, y + 36, { size: 18, bold: true, color: INK, align: 'center' })
+  y += 66
+  drawText(doc, `Paid via ${plain(bill.paymentMethod)}`, W / 2, y, { size: 7, color: MUTED, align: 'center' })
+  y += 18
+  dashedRule(doc, y, W)
+  y += 16
+  drawText(doc, 'THANK YOU  |  VISIT AGAIN', W / 2, y, { size: 7, bold: true, color: INK, align: 'center', space: 1.2 })
+  return y + 24
+}
 
+export function buildReceiptPdf(bill: Bill): jsPDF {
+  // Drawn twice: once on a tall scratch page to measure the height, then
+  // on a page cut to exactly fit, however many items the bill has.
+  const probe = new jsPDF({ unit: 'pt', format: [PAGE_WIDTH, 5000] })
+  registerReceiptFont(probe)
+  const height = drawReceipt(probe, bill)
+
+  const doc = new jsPDF({ unit: 'pt', format: [PAGE_WIDTH, Math.ceil(height)] })
+  registerReceiptFont(doc)
+  drawReceipt(doc, bill)
   return doc
 }
 
